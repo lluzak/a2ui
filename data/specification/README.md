@@ -19,5 +19,15 @@ Layout, per protocol version:
 Only `v0_9_1` (the current production release) and `v1_0` are vendored; earlier
 draft versions of the protocol are not supported.
 
+To refresh, from the repository root:
+
+    rake specification:refresh         # upstream main
+    rake specification:refresh[abc1234] # a branch, tag or commit
+
+That copies the schemas and the Basic Catalog over this directory and leaves
+the result for you to read. Upstream changes the protocol, so a refresh is a
+change to review, not a chore to wave through: read `git diff` before
+committing it.
+
 To refresh: copy `specification/<version>/{json,catalogs/basic}` out of the
 upstream repository at the tag you want to track.
