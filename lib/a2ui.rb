@@ -1,3 +1,6 @@
 # frozen_string_literal: true
 
 require "a2ui/version"
+require "a2ui/errors"
+require "a2ui/constants"
+require "a2ui/specification"
