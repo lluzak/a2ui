@@ -13,21 +13,21 @@ namespace :specification do
   # What we take from each version: the protocol schemas, and the Basic
   # Catalog with its few-shot examples. The docs, evals and conformance tests
   # stay upstream.
-  PATHS = ["json", File.join("catalogs", "basic")].freeze
+  PATHS = [ "json", File.join("catalogs", "basic") ].freeze
 
   VENDORED = File.expand_path("data/specification", __dir__)
 
   desc "Refresh the vendored A2UI specification from upstream (rake specification:refresh[ref])"
-  task :refresh, [:ref] do |_task, args|
+  task :refresh, [ :ref ] do |_task, args|
     ref = args[:ref] || "main"
 
     Dir.mktmpdir do |tmp|
       clone_upstream(ref, tmp)
 
       sources = VERSIONS.flat_map do |version|
-        PATHS.map { |path| [File.join(tmp, "specification", version, path), File.join(VENDORED, version, path)] }
+        PATHS.map { |path| [ File.join(tmp, "specification", version, path), File.join(VENDORED, version, path) ] }
       end
-      sources << [File.join(tmp, "LICENSE"), File.join(VENDORED, "LICENSE")]
+      sources << [ File.join(tmp, "LICENSE"), File.join(VENDORED, "LICENSE") ]
 
       # Everything, or nothing: half a refresh is worse than none, and older
       # refs are laid out differently enough that this does happen.

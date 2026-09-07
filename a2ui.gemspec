@@ -1,0 +1,21 @@
+require_relative "lib/a2ui/version"
+
+Gem::Specification.new do |spec|
+  spec.name        = "a2ui"
+  spec.version     = A2ui::VERSION
+  spec.authors     = [ "Easol" ]
+  spec.email       = [ "developers@easol.com" ]
+  spec.homepage    = "https://github.com/easolhq/a2ui"
+  spec.summary     = "A Ruby port of Google's A2UI agent SDK"
+  spec.description = "Prompt construction, parsing, validation and server-rendered HTML for the A2UI protocol"
+  spec.license     = "MIT"
+  spec.required_ruby_version = ">= 3.1"
+
+  spec.metadata["homepage_uri"] = spec.homepage
+  spec.metadata["source_code_uri"] = spec.homepage
+
+  spec.files = Dir.chdir(File.expand_path(__dir__)) do
+    Dir["lib/**/*", "data/**/*", "MIT-LICENSE", "README.md"]
+  end
+  spec.require_paths = [ "lib" ]
+end
