@@ -32,6 +32,9 @@ module A2ui
       }.freeze
     }.freeze
 
+    # The key a catalog document lists its components under.
+    CATALOG_COMPONENTS_KEY = "components"
+
     # @param version [String] "1.0" or "v1.0", either way
     # @return [String] the key SPECIFICATIONS is under
     # @raise [CatalogError] when the version is not one of the two supported
