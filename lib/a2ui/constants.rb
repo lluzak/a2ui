@@ -32,8 +32,29 @@ module A2ui
       }.freeze
     }.freeze
 
-    # The key a catalog document lists its components under.
+    # Catalog document keys.
+    CATALOG_ID_KEY = "catalogId"
     CATALOG_COMPONENTS_KEY = "components"
+    INLINE_CATALOG_NAME = "inline"
+
+    # Markers around the schemas in a system prompt, so a model can see where
+    # they start and stop.
+    SCHEMA_BLOCK_START = "---BEGIN A2UI JSON SCHEMA---"
+    SCHEMA_BLOCK_END = "---END A2UI JSON SCHEMA---"
+
+    # String-valued keys a half-written payload can be cut inside without the
+    # result meaning something different. Structural keys (id, surfaceId,
+    # path) are excluded on purpose: healing those would bind data to the
+    # wrong place.
+    DEFAULT_CUTTABLE_KEYS = %w[
+      literalString
+      valueString
+      label
+      hint
+      caption
+      altText
+      text
+    ].freeze
 
     # @param version [String] "1.0" or "v1.0", either way
     # @return [String] the key SPECIFICATIONS is under

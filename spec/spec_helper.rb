@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# Catalogs are read off disk, so specs write them somewhere temporary.
+require "tmpdir"
 require "a2ui"
 
 RSpec.configure do |config|
