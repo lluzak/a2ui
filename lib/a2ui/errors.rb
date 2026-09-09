@@ -34,4 +34,17 @@ module A2ui
 
   # Raised when a payload nests deeper than the protocol allows.
   class RecursionError < ValidationError; end
+
+  # Raised when a block of raw model output fails to compile. Carries the
+  # parts compiled before the failure, so a caller can still draw what
+  # arrived.
+  class CompilationError < Error
+    attr_reader :raw_content, :partial_results
+
+    def initialize(message, raw_content:, partial_results: [])
+      super(message)
+      @raw_content = raw_content
+      @partial_results = partial_results
+    end
+  end
 end
