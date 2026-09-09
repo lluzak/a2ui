@@ -56,6 +56,17 @@ module A2ui
       text
     ].freeze
 
+    # The component tree's root, which every surface must define.
+    ROOT_ID = "root"
+
+    # Message keys whose bodies carry a components list.
+    COMPONENT_CARRYING_KEYS = %w[updateComponents surfaceUpdate].freeze
+
+    # Nesting limits, so a cyclic or runaway payload is refused rather than
+    # recursed into.
+    MAX_GLOBAL_DEPTH = 100
+    MAX_FUNCTION_CALL_DEPTH = 10
+
     # @param version [String] "1.0" or "v1.0", either way
     # @return [String] the key SPECIFICATIONS is under
     # @raise [CatalogError] when the version is not one of the two supported
