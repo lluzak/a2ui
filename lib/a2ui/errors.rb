@@ -7,6 +7,9 @@ module A2ui
   # Raised when a catalog or protocol version cannot be resolved or configured.
   class CatalogError < Error; end
 
+  # Raised when raw model output cannot be turned into an A2UI payload.
+  class ParseError < Error; end
+
   # A single problem found while validating a payload. `code` mirrors the
   # upstream SDK's codes so error feedback behaves the same across languages.
   ErrorDetail = Struct.new(:path, :code, :message) do
