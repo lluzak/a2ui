@@ -18,4 +18,6 @@ Gem::Specification.new do |spec|
     Dir["lib/**/*", "data/**/*", "MIT-LICENSE", "README.md"]
   end
   spec.require_paths = [ "lib" ]
+
+  spec.add_dependency "json_schemer", "~> 2.4"
 end
