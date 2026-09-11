@@ -37,6 +37,10 @@ module A2ui
     CATALOG_COMPONENTS_KEY = "components"
     INLINE_CATALOG_NAME = "inline"
 
+    # Tags a model wraps an A2UI payload in when it writes one inline.
+    OPEN_TAG = "<a2ui-json>"
+    CLOSE_TAG = "</a2ui-json>"
+
     # Markers around the schemas in a system prompt, so a model can see where
     # they start and stop.
     SCHEMA_BLOCK_START = "---BEGIN A2UI JSON SCHEMA---"
