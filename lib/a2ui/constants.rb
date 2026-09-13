@@ -67,6 +67,21 @@ module A2ui
     CREATE_SURFACE_KEY = "createSurface"
     UPDATE_COMPONENTS_KEY = "updateComponents"
 
+    UPDATE_DATA_MODEL_KEY = "updateDataModel"
+    DELETE_SURFACE_KEY = "deleteSurface"
+    CALL_RENDERER_FUNCTION_KEY = "callRendererFunction"
+    AGENT_FUNCTION_RESPONSE_KEY = "agentFunctionResponse"
+
+    # Every message key either version defines. v1.0 adds the last two.
+    MESSAGE_KEYS = [
+      CREATE_SURFACE_KEY,
+      UPDATE_COMPONENTS_KEY,
+      UPDATE_DATA_MODEL_KEY,
+      DELETE_SURFACE_KEY,
+      CALL_RENDERER_FUNCTION_KEY,
+      AGENT_FUNCTION_RESPONSE_KEY
+    ].freeze
+
     # Messages whose bodies carry a components list. createSurface does so in
     # v1.0 but not v0.9.1; reading both costs nothing and misses nothing.
     COMPONENT_CARRYING_KEYS = [ CREATE_SURFACE_KEY, UPDATE_COMPONENTS_KEY ].freeze
