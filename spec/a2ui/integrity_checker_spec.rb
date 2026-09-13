@@ -50,6 +50,23 @@ RSpec.describe A2ui::IntegrityChecker do
     end
   end
 
+  # v1.0 lets createSurface carry components; v0.9.1 does not.
+  describe "a v1.0 payload whose root is declared in createSurface" do
+    let(:v1_catalog) { A2ui::CatalogConfig.bundled(version: "1.0").build(version: "1.0") }
+
+    it "is accepted, with the children defined by a later message" do
+      payload = [
+        { "version" => "v1.0", "createSurface" => {
+          "surfaceId" => "s", "catalogId" => v1_catalog.catalog_id,
+          "components" => [ { "id" => "root", "component" => "Column", "children" => [ "line" ] } ] } },
+        { "version" => "v1.0", "updateComponents" => { "surfaceId" => "s",
+          "components" => [ { "id" => "line", "component" => "Text", "text" => "hi" } ] } }
+      ]
+
+      expect { A2ui::Validator.new(v1_catalog).validate!(payload) }.not_to raise_error
+    end
+  end
+
   describe ".check_recursion_and_paths!" do
     it "accepts a JSON pointer, with or without its leading slash" do
       expect { described_class.check_recursion_and_paths!({ "path" => "/user/name" }) }.not_to raise_error

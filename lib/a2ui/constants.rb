@@ -63,8 +63,13 @@ module A2ui
     # The component tree's root, which every surface must define.
     ROOT_ID = "root"
 
-    # Message keys whose bodies carry a components list.
-    COMPONENT_CARRYING_KEYS = %w[updateComponents surfaceUpdate].freeze
+    # Agent-to-renderer message keys.
+    CREATE_SURFACE_KEY = "createSurface"
+    UPDATE_COMPONENTS_KEY = "updateComponents"
+
+    # Messages whose bodies carry a components list. createSurface does so in
+    # v1.0 but not v0.9.1; reading both costs nothing and misses nothing.
+    COMPONENT_CARRYING_KEYS = [ CREATE_SURFACE_KEY, UPDATE_COMPONENTS_KEY ].freeze
 
     # Nesting limits, so a cyclic or runaway payload is refused rather than
     # recursed into.
