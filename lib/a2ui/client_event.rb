@@ -11,6 +11,43 @@ module A2ui
   # and exposed as data; {Action#to_prompt} belongs in a user turn, never the
   # system prompt.
   module ClientEvent
+    # The renderer-to-agent error the protocol defines for a payload a renderer
+    # would not draw, pointing at the field at fault.
+    #
+    #   event = A2ui::ClientEvent.validation_failed(error, surface_id: "s1")
+    #   A2ui::ClientEvent::Error.new(event).to_prompt
+    #
+    # @param error [ValidationError] carrying the details of what failed
+    # @param surface_id [String] the surface the payload was for
+    # @param version [String] protocol version
+    # @return [Hash] a renderer-to-agent error message
+    def self.validation_failed(error, surface_id:, version: Constants::DEFAULT_VERSION)
+      {
+        "version" => Specification.for(version).protocol_version,
+        Constants::ERROR_KEY => {
+          "code" => "VALIDATION_FAILED",
+          "surfaceId" => surface_id,
+          "path" => pointer_to(error.details.first),
+          "message" => error.message
+        }
+      }
+    end
+
+    # ErrorDetail paths count from the payload ("0.updateComponents.components.0.min");
+    # the protocol wants a pointer into the message body ("/components/0/min").
+    #
+    # @param detail [ErrorDetail, nil]
+    # @return [String]
+    def self.pointer_to(detail)
+      parts = detail&.path.to_s.split(".")
+      if parts.first&.match?(/\A\d+\z/)
+        parts.shift
+        parts.shift
+      end
+
+      parts.empty? ? "/" : "/#{parts.join('/')}"
+    end
+
     # A person interacted with a component.
     class Action
       attr_reader :name, :surface_id, :source_component_id, :timestamp, :context, :user_message, :payload

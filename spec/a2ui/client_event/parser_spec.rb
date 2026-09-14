@@ -165,4 +165,38 @@ RSpec.describe A2ui::ClientEvent::Parser do
       expect(event.arguments).to eq({ "query" => "lisbon" })
     end
   end
+
+  describe ".validation_failed" do
+    let(:detail) do
+      A2ui::ErrorDetail.new("0.updateComponents.components.0.min", "invalid_value",
+        "does not match format: date")
+    end
+    let(:error) { A2ui::ValidationError.new("A2UI validation failed: bad date", details: [ detail ]) }
+
+    it "builds an error the protocol accepts" do
+      event = A2ui::ClientEvent.validation_failed(error, surface_id: "s1")
+
+      expect(described_class.new.parse(event)).to be_validation_failure
+    end
+
+    it "points at the field that failed, as a pointer into the message" do
+      event = A2ui::ClientEvent.validation_failed(error, surface_id: "s1")
+
+      expect(event["error"]["path"]).to eq("/components/0/min")
+      expect(event["error"]["surfaceId"]).to eq("s1")
+    end
+
+    it "names the field in the sentence the agent is told" do
+      event = A2ui::ClientEvent.validation_failed(error, surface_id: "s1")
+
+      expect(A2ui::ClientEvent::Error.new(event).to_prompt)
+        .to include("VALIDATION_FAILED at /components/0/min", "bad date")
+    end
+
+    it "falls back to the root when the failure has no path" do
+      bare = A2ui::ValidationError.new("A2UI validation failed")
+
+      expect(A2ui::ClientEvent.validation_failed(bare, surface_id: "s1")["error"]["path"]).to eq("/")
+    end
+  end
 end
