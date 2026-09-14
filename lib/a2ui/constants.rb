@@ -46,6 +46,25 @@ module A2ui
     SCHEMA_BLOCK_START = "---BEGIN A2UI JSON SCHEMA---"
     SCHEMA_BLOCK_END = "---END A2UI JSON SCHEMA---"
 
+    # How a model is told to deliver a payload it writes into its own reply.
+    # The date rule is here because the schemas say "ISO 8601" while the
+    # checker enforces RFC 3339, and models write the difference.
+    DEFAULT_WORKFLOW_RULES = <<~RULES
+      The generated response MUST follow these rules:
+      - The response can contain one or more A2UI JSON blocks.
+      - Each A2UI JSON block MUST be wrapped in `#{OPEN_TAG}` and `#{CLOSE_TAG}` tags.
+      - Between or around these blocks, you can provide conversational text.
+      - The JSON part MUST be a single, raw JSON object (usually a list of A2UI messages) and MUST validate against the provided A2UI JSON SCHEMA.
+      - A value the schema types as a date, time or date-time is checked against
+        RFC 3339, which is stricter than ISO 8601: write "2026-08-28" for a date,
+        "19:00:00Z" for a time, and "2026-08-28T19:00:00Z" for a date-time. Seconds
+        and the offset are not optional.
+      - Top-Down Component Ordering: Within the `components` list of a message:
+          - The 'root' component MUST be the FIRST element.
+          - Parent components MUST appear before their child components.
+          This specific ordering allows the streaming parser to yield and render the UI incrementally as it arrives.
+    RULES
+
     # String-valued keys a half-written payload can be cut inside without the
     # result meaning something different. Structural keys (id, surfaceId,
     # path) are excluded on purpose: healing those would bind data to the
