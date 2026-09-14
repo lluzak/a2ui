@@ -101,6 +101,11 @@ module A2ui
       AGENT_FUNCTION_RESPONSE_KEY
     ].freeze
 
+    # Renderer-to-agent message keys. The function call is v1.0 only.
+    ACTION_KEY = "action"
+    ERROR_KEY = "error"
+    CALL_AGENT_FUNCTION_KEY = "callAgentFunction"
+
     # Messages whose bodies carry a components list. createSurface does so in
     # v1.0 but not v0.9.1; reading both costs nothing and misses nothing.
     COMPONENT_CARRYING_KEYS = [ CREATE_SURFACE_KEY, UPDATE_COMPONENTS_KEY ].freeze
