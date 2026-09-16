@@ -101,6 +101,11 @@ module A2ui
       AGENT_FUNCTION_RESPONSE_KEY
     ].freeze
 
+    # Where a client declares what it can draw, in request metadata.
+    CLIENT_CAPABILITIES_KEY = "a2uiClientCapabilities"
+    SUPPORTED_CATALOG_IDS_KEY = "supportedCatalogIds"
+    INLINE_CATALOGS_KEY = "inlineCatalogs"
+
     # Renderer-to-agent message keys. The function call is v1.0 only.
     ACTION_KEY = "action"
     ERROR_KEY = "error"
