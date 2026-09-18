@@ -22,6 +22,7 @@ require "a2ui/prompt_generator"
 require "a2ui/client_event"
 require "a2ui/format"
 require "a2ui/renderer/coercion"
+require "a2ui/renderer/data_model"
 
 # A Ruby port of the A2UI agent SDK (https://github.com/google/A2UI): teach a
 # model a component catalog, pull its payloads back out of the reply, and check
