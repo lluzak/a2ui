@@ -1,0 +1,82 @@
+# frozen_string_literal: true
+
+RSpec.describe A2ui::Format do
+  subject(:format) { described_class.new }
+
+  let(:basic_id) { format.default_catalog.catalog_id }
+
+  describe "defaults" do
+    it "speaks v0.9.1 with the bundled Basic Catalog" do
+      expect(format.protocol_version).to eq("v0.9.1")
+      expect(format.default_catalog.name).to eq("basic")
+    end
+
+    it "hands out a parser and a stream parser for that catalog" do
+      expect(format.parser.catalog).to eq(format.default_catalog)
+      expect(format.stream_parser.catalog).to eq(format.default_catalog)
+    end
+  end
+
+  describe "#catalog_for" do
+    it "trims the catalog to the components an agent may use" do
+      catalog = format.catalog_for(components: %w[Card Column Text])
+
+      expect(catalog.component_names.sort).to eq(%w[Card Column Text])
+    end
+
+    it "uses a catalog the client and the agent both support" do
+      catalog = format.catalog_for(client_capabilities: { "supportedCatalogIds" => [ basic_id ] })
+
+      expect(catalog.catalog_id).to eq(basic_id)
+    end
+
+    it "refuses when there is no catalog in common" do
+      expect { format.catalog_for(client_capabilities: { "supportedCatalogIds" => [ "acme:other" ] }) }
+        .to raise_error(A2ui::CatalogError, /No catalog in common/)
+    end
+
+    it "accepts symbol keys from a client, since request metadata varies" do
+      catalog = format.catalog_for(client_capabilities: { supportedCatalogIds: [ basic_id ] })
+
+      expect(catalog.catalog_id).to eq(basic_id)
+    end
+  end
+
+  describe "client-defined components" do
+    let(:capabilities) do
+      { "inlineCatalogs" => [ { "components" => { "Sparkline" => { "type" => "object" } } } ] }
+    end
+
+    it "are refused unless the agent opted in" do
+      expect { format.catalog_for(client_capabilities: capabilities) }
+        .to raise_error(A2ui::CatalogError, /does not accept them/)
+    end
+
+    it "merge into the catalog when it did" do
+      opted_in = described_class.new(accepts_inline_catalogs: true)
+
+      expect(opted_in.catalog_for(client_capabilities: capabilities).component_names)
+        .to include("Sparkline")
+    end
+
+    it "do not leak into the agent's own catalog" do
+      opted_in = described_class.new(accepts_inline_catalogs: true)
+      opted_in.catalog_for(client_capabilities: capabilities)
+
+      expect(opted_in.default_catalog.component_names).not_to include("Sparkline")
+    end
+  end
+
+  describe "#prompt" do
+    it "teaches the catalog it was configured with" do
+      expect(format.prompt(role: "You plan trips.")).to start_with("You plan trips.")
+    end
+
+    it "shrinks when the agent is restricted" do
+      full = format.prompt(role: "x")
+      small = format.prompt(role: "x", components: %w[Card Column Text Button])
+
+      expect(small.length).to be < full.length
+    end
+  end
+end
