@@ -10,6 +10,26 @@ module A2ui
   # Raised when raw model output cannot be turned into an A2UI payload.
   class ParseError < Error; end
 
+  # Raised when a data path is malformed or points somewhere it cannot go.
+  class DataError < Error
+    attr_reader :path
+
+    def initialize(message, path: nil)
+      super(message)
+      @path = path
+    end
+  end
+
+  # Raised when an expression or catalog function cannot be evaluated.
+  class ExpressionError < Error
+    attr_reader :expression
+
+    def initialize(message, expression: nil)
+      super(message)
+      @expression = expression
+    end
+  end
+
   # A single problem found while validating a payload. `code` mirrors the
   # upstream SDK's codes so error feedback behaves the same across languages.
   ErrorDetail = Struct.new(:path, :code, :message) do
