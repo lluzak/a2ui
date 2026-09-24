@@ -19,9 +19,9 @@ module A2ui
     # These are the Basic Catalog's functions. Register your own with
     # {#register} when your catalog declares more.
     class Functions
-      # Numbers are formatted through I18n, so a host's locale decides the
-      # separators - the reference renderer gets the same from the browser's
-      # Intl. Currencies come from the money gem's ISO 4217 data: symbol,
+      # Numbers and dates are formatted through I18n, so a host's locale
+      # decides the separators and the month names - the reference renderer
+      # gets the same from the browser's Intl. Currencies come from the money gem's ISO 4217 data: symbol,
       # position and decimal count. Plurals stay English-shaped, one form for
       # 1 and another for everything else.
       #
@@ -32,14 +32,15 @@ module A2ui
       # against the digits. `$1.00` does not.
       ALPHABETIC_SYMBOL = /[[:alpha:]]\z/
 
-      # date-fns tokens, which the protocol's `formatDate` takes, mapped onto
-      # their strftime equivalents. Longest first so `yyyy` wins over `yy`.
+      # The Unicode TR35 tokens the protocol's `formatDate` takes, mapped onto
+      # strftime. I18n.l then puts month and day names in the host's locale.
+      # Longest first so `yyyy` wins over `yy`.
       DATE_TOKENS = {
         "yyyy" => "%Y", "yy" => "%y",
-        "MMMM" => "%B", "MMM" => "%b", "MM" => "%m",
+        "MMMM" => "%B", "MMM" => "%b", "MM" => "%m", "M" => "%-m",
         "dd" => "%d", "d" => "%-d",
-        "EEEE" => "%A", "EEE" => "%a",
-        "HH" => "%H", "hh" => "%I", "h" => "%-I",
+        "EEEE" => "%A", "EEE" => "%a", "E" => "%a",
+        "HH" => "%H", "H" => "%-H", "hh" => "%I", "h" => "%-I",
         "mm" => "%M", "ss" => "%S",
         "a" => "%p"
       }.freeze
@@ -296,7 +297,7 @@ module A2ui
 
         return time.iso8601 if pattern.nil? || text(pattern) == "ISO"
 
-        time.strftime(strftime_pattern(text(pattern)))
+        I18n.l(time, format: strftime_pattern(text(pattern)))
       end
 
       def parse_time(value)

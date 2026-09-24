@@ -207,6 +207,29 @@ RSpec.describe A2ui::Renderer::Functions do
         .to eq("Wednesday 19 August 2026")
     end
 
+    it "reads the single-letter tokens the schema lists" do
+      expect(call("formatDate", { "value" => "2026-08-04T09:05:00Z", "format" => "E M/d H:mm" }))
+        .to eq("Tue 8/4 9:05")
+      expect(call("formatDate", { "value" => "2026-08-04T14:30:00Z", "format" => "h:mm a" }))
+        .to eq("2:30 PM")
+    end
+
+    it "names months and days in the current locale" do
+      locales = I18n.available_locales
+      I18n.available_locales = locales + [ :de ]
+      I18n.backend.store_translations(:de, date: {
+        month_names: [ nil, *%w[Januar Februar März April Mai Juni Juli August September Oktober November Dezember] ],
+        day_names: %w[Sonntag Montag Dienstag Mittwoch Donnerstag Freitag Samstag]
+      })
+
+      I18n.with_locale(:de) do
+        expect(call("formatDate", { "value" => "2026-03-18T10:30:00Z", "format" => "EEEE d. MMMM yyyy" }))
+          .to eq("Mittwoch 18. März 2026")
+      end
+    ensure
+      I18n.available_locales = locales
+    end
+
     it "returns ISO on request" do
       expect(call("formatDate", { "value" => "2026-08-19T10:30:00Z", "format" => "ISO" }))
         .to eq("2026-08-19T10:30:00Z")
