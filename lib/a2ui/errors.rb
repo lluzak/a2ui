@@ -30,6 +30,10 @@ module A2ui
     end
   end
 
+  # A message asked for a surface state that cannot exist: a surface created
+  # twice, or one never created.
+  class StateError < Error; end
+
   # A single problem found while validating a payload. `code` mirrors the
   # upstream SDK's codes so error feedback behaves the same across languages.
   ErrorDetail = Struct.new(:path, :code, :message) do
