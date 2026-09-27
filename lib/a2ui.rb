@@ -26,6 +26,8 @@ require "a2ui/renderer/data_model"
 require "a2ui/renderer/expression"
 require "a2ui/renderer/functions"
 require "a2ui/renderer/data_context"
+require "a2ui/renderer/component"
+require "a2ui/renderer/property_binder"
 
 # A Ruby port of the A2UI agent SDK (https://github.com/google/A2UI): teach a
 # model a component catalog, pull its payloads back out of the reply, and check
