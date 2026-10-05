@@ -195,11 +195,155 @@ module A2ui
             end
           end
 
+          # Inputs carry the data path they are bound to as their field name, so
+          # a submission can be written straight back into the data model.
+          class Field < Component
+            def render
+              tag.label(label_html + input_html + validation_html.to_s.html_safe, **base_attributes)
+            end
+
+            private
+
+            def label_html
+              label = text_property("label")
+              label.empty? ? "".html_safe : tag.span(label, class: "a2ui-label")
+            end
+
+            def input_html
+              tag.input(**input_attributes)
+            end
+
+            def input_attributes
+              { name: field_name, value: text_property("value"), class: "a2ui-input" }.compact
+            end
+          end
+
+          class TextField < Field
+            TYPES = { "number" => "number", "obscured" => "password", "shortText" => "text" }.freeze
+
+            private
+
+            def input_html
+              return tag.textarea(text_property("value"), **text_area_attributes) if long_text?
+
+              super
+            end
+
+            def long_text?
+              property("variant").to_s == "longText"
+            end
+
+            def text_area_attributes
+              { name: field_name, class: "a2ui-input" }.compact
+            end
+
+            def input_attributes
+              super.merge(
+                type: TYPES.fetch(property("variant").to_s, "text"),
+                pattern: property("validationRegexp")
+              ).compact
+            end
+          end
+
+          class CheckBox < Field
+            private
+
+            def input_attributes
+              {
+                type: "checkbox",
+                name: field_name,
+                value: "true",
+                checked: Coercion.to_boolean(property("value")),
+                class: "a2ui-input"
+              }.compact
+            end
+          end
+
+          class Slider < Field
+            private
+
+            def input_attributes
+              super.merge(
+                type: "range",
+                min: property("min"),
+                max: property("max")
+              ).compact
+            end
+          end
+
+          class DateTimeInput < Field
+            private
+
+            def input_attributes
+              super.merge(type: input_type, min: property("min"), max: property("max")).compact
+            end
+
+            # The protocol lets a payload ask for a date, a time, or both.
+            def input_type
+              date = property("enableDate") != false
+              time = property("enableTime") == true
+
+              return "datetime-local" if date && time
+              return "time" if time
+
+              "date"
+            end
+          end
+
+          class ChoicePicker < Component
+            def render
+              tag.fieldset(legend + safe_join(options) + validation_html.to_s.html_safe, **base_attributes)
+            end
+
+            private
+
+            def legend
+              label = text_property("label")
+              label.empty? ? "".html_safe : tag.legend(label)
+            end
+
+            def options
+              Array(property("options")).filter_map do |option|
+                next unless option.is_a?(Hash)
+
+                tag.label(option_input(option) + tag.span(Coercion.to_text(option["label"])), class: "a2ui-option")
+              end
+            end
+
+            def option_input(option)
+              tag.input(
+                type: multiple? ? "checkbox" : "radio",
+                name: options_field_name,
+                value: option["value"],
+                checked: selected.include?(option["value"]),
+                class: "a2ui-input"
+              )
+            end
+
+            def multiple?
+              property("variant").to_s == "multipleSelection"
+            end
+
+            # A multi-select posts several values under one name, which Rails
+            # collects into an array when the name ends in [].
+            def options_field_name
+              name = field_name
+              return nil if name.nil?
+
+              multiple? ? "#{name}[]" : name
+            end
+
+            def selected
+              Array(property("value")).map { |value| Coercion.to_text(value) }
+            end
+          end
+
           # The Basic Catalog's components, by the name a payload uses.
           COMPONENTS = {
             "Text" => Text, "Image" => Image, "Icon" => Icon, "Video" => Video, "AudioPlayer" => AudioPlayer,
             "Row" => Row, "Column" => Column, "List" => List, "Card" => Card, "Tabs" => Tabs, "Modal" => Modal,
-            "Divider" => Divider, "Button" => Button
+            "Divider" => Divider, "Button" => Button, "TextField" => TextField, "CheckBox" => CheckBox,
+            "ChoicePicker" => ChoicePicker, "Slider" => Slider, "DateTimeInput" => DateTimeInput
           }.freeze
         end
       end

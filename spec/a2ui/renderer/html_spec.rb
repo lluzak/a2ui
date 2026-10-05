@@ -170,6 +170,119 @@ RSpec.describe A2ui::Renderer::Html do
     end
   end
 
+  describe "inputs" do
+    it "scopes field names so pointers arrive as one nested parameter" do
+      build([ { "id" => "root", "component" => "TextField", "label" => "Email",
+                "value" => { "path" => "/email" } } ])
+      unscoped = described_class.new(surface: surface, action_path: action_path, field_scope: nil).render.to_s
+
+      expect(unscoped).to include('name="/email"')
+    end
+
+    it "names a field after the data path it is bound to" do
+      build(
+        [ { "id" => "root", "component" => "TextField", "label" => "Email", "value" => { "path" => "/email" } } ],
+        data: { "email" => "ada@example.com" }
+      )
+
+      expect(html).to include('name="fields[/email]"', 'value="ada@example.com"')
+    end
+
+    it "uses the input type the variant asks for" do
+      build([ { "id" => "root", "component" => "TextField", "label" => "Secret", "variant" => "obscured" } ])
+
+      expect(html).to include('type="password"')
+    end
+
+    it "renders long text as a textarea" do
+      build([ { "id" => "root", "component" => "TextField", "label" => "Notes", "variant" => "longText" } ])
+
+      expect(html).to include("<textarea")
+    end
+
+    it "checks a checkbox from its bound value" do
+      build(
+        [ { "id" => "root", "component" => "CheckBox", "label" => "Window seat",
+            "value" => { "path" => "/window" } } ],
+        data: { "window" => true }
+      )
+
+      expect(html).to include('type="checkbox"', "checked")
+    end
+
+    it "shows the messages of checks that failed" do
+      build([
+        { "id" => "root", "component" => "TextField", "label" => "Email",
+          "checks" => [ { "condition" => { "call" => "required", "args" => { "value" => { "path" => "/email" } } },
+                          "message" => "Email is required" } ] }
+      ])
+
+      expect(html).to include('class="a2ui-validation-errors"', "Email is required")
+    end
+
+    it "renders a single-choice picker as radios and a multiple as checkboxes" do
+      options = [ { "label" => "One", "value" => "1" }, { "label" => "Two", "value" => "2" } ]
+      build([ { "id" => "root", "component" => "ChoicePicker", "label" => "Pick",
+                "options" => options, "value" => { "path" => "/picked" } } ])
+
+      expect(html).to include('type="radio"', 'name="fields[/picked]"')
+
+      processor.process([ { "version" => "v0.9.1", "updateComponents" => { "surfaceId" => "s1", "components" => [
+        { "id" => "root", "component" => "ChoicePicker", "label" => "Pick", "variant" => "multipleSelection",
+          "options" => options, "value" => { "path" => "/picked" } }
+      ] } } ])
+
+      expect(html).to include('type="checkbox"', 'name="fields[/picked][]"')
+    end
+
+    it "marks the options that are selected" do
+      options = [ { "label" => "One", "value" => "1" }, { "label" => "Two", "value" => "2" } ]
+      build(
+        [ { "id" => "root", "component" => "ChoicePicker", "options" => options,
+            "value" => { "path" => "/picked" } } ],
+        data: { "picked" => [ "2" ] }
+      )
+
+      expect(html.scan(/checked="checked"/).size).to eq(1)
+      expect(html).to include('value="2" checked')
+    end
+
+    it "picks the date input type from what the payload enabled" do
+      build([ { "id" => "root", "component" => "DateTimeInput", "value" => { "path" => "/when" },
+                "enableTime" => true } ])
+
+      expect(html).to include('type="datetime-local"')
+    end
+  end
+
+  describe "every component in the Basic Catalog" do
+    it "has a renderer registered" do
+      expect(A2ui::Renderer::Html::Components::Default::COMPONENTS.keys).to match_array(catalog.component_names)
+    end
+  end
+
+  describe "the bundled examples" do
+    %w[0.9.1 1.0].each do |version|
+      it "renders every v#{version} example the specification ships" do
+        example_catalog = A2ui::CatalogConfig.bundled(version: version).build(version: version)
+
+        rendered = Dir.glob(example_catalog.examples_glob).sort.flat_map do |path|
+          document = JSON.parse(File.read(path))
+          example_processor = A2ui::Renderer::MessageProcessor.new(catalogs: [ example_catalog ])
+          example_processor.process(document["messages"])
+
+          example_processor.surface_list.map do |example_surface|
+            described_class.new(surface: example_surface, action_path: action_path).render.to_s
+          end
+        end
+
+        expect(rendered.size).to eq(43)
+        expect(rendered).to all(include("a2ui-surface"))
+        expect(rendered.join).not_to include("Unknown component")
+      end
+    end
+  end
+
   describe "replacing the components" do
     let(:branded) do
       Class.new(A2ui::Renderer::Html::Component) do

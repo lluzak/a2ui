@@ -141,9 +141,46 @@ module A2ui
           }
         end
 
+        # The data path an input writes to, used as its form field name so a
+        # submission can be applied back to the data model.
+        #
+        # @param name [String] the property that holds the binding
+        # @return [String, nil]
+        def binding_path(name = "value")
+          binding = component.properties[name]
+          return nil unless binding.is_a?(Hash) && binding["path"].is_a?(String)
+
+          context.resolve_path(binding["path"])
+        end
+
+        # The form field name for an input, which carries the pointer it
+        # writes to so a submission can be applied straight to the data model.
+        #
+        # @param name [String]
+        # @return [String, nil]
+        def field_name(name = "value")
+          pointer = binding_path(name)
+          return nil if pointer.nil?
+          return pointer if html.field_scope.nil?
+
+          "#{html.field_scope}[#{pointer}]"
+        end
+
         # @return [Boolean] whether this component's own checks passed
         def valid?
           properties["isValid"] != false
+        end
+
+        # @return [Array<String>]
+        def validation_errors
+          Array(properties["validationErrors"])
+        end
+
+        # @return [ActiveSupport::SafeBuffer, nil]
+        def validation_html
+          return nil if valid? || validation_errors.empty?
+
+          tag.div(safe_join(validation_errors.map { |message| tag.span(message) }), class: "a2ui-validation-errors")
         end
       end
     end
