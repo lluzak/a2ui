@@ -30,6 +30,9 @@ require "a2ui/renderer/component"
 require "a2ui/renderer/property_binder"
 require "a2ui/renderer/surface"
 require "a2ui/renderer/message_processor"
+require "a2ui/renderer/html"
+require "a2ui/renderer/html/component"
+require "a2ui/renderer/html/components/default"
 
 # A Ruby port of the A2UI agent SDK (https://github.com/google/A2UI): teach a
 # model a component catalog, pull its payloads back out of the reply, and check
