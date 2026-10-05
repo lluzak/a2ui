@@ -113,6 +113,63 @@ RSpec.describe A2ui::Renderer::Html do
     end
   end
 
+  describe "interaction" do
+    let(:components) do
+      [
+        { "id" => "root", "component" => "Button", "child" => "label",
+          "action" => { "event" => { "name" => "book", "context" => { "guests" => { "path" => "/guests" } } } } },
+        { "id" => "label", "component" => "Text", "text" => "Book" }
+      ]
+    end
+
+    it "carries the action and its resolved context in the markup" do
+      build(components, data: { "guests" => 2 })
+
+      expect(html).to include('data-a2ui-action="book"', 'data-a2ui-source="root"')
+      expect(html).to include("data-a2ui-context=\"{&quot;guests&quot;:2}\"")
+    end
+
+    it "submits when the surface has somewhere to post to" do
+      build(components, data: { "guests" => 2 })
+
+      expect(html).to include('type="submit"')
+    end
+
+    it "names the button so the submission says which action fired" do
+      build(components, data: { "guests" => 2 })
+
+      expect(html).to include('name="trigger[root]"', 'value="book"')
+    end
+
+    it "scopes the action parameter where a host asks it to" do
+      build(components, data: { "guests" => 2 })
+      scoped = described_class.new(surface: surface, action_path: action_path, action_scope: "did").render.to_s
+
+      expect(scoped).to include('name="did[root]"')
+    end
+
+    it "renders a read-only surface when it has nowhere to post" do
+      build(components, data: { "guests" => 2 })
+      read_only = described_class.new(surface: surface).render.to_s
+
+      expect(read_only).to include('type="button"')
+      expect(read_only).not_to include("data-a2ui-action")
+      expect(read_only).not_to include("name=\"trigger")
+    end
+
+    it "disables a button whose checks failed" do
+      build([
+        { "id" => "root", "component" => "Button", "child" => "label",
+          "action" => { "event" => { "name" => "go", "context" => {} } },
+          "checks" => [ { "condition" => { "call" => "required", "args" => { "value" => { "path" => "/name" } } },
+                          "message" => "Name required" } ] },
+        { "id" => "label", "component" => "Text", "text" => "Go" }
+      ])
+
+      expect(html).to include("disabled")
+    end
+  end
+
   describe "replacing the components" do
     let(:branded) do
       Class.new(A2ui::Renderer::Html::Component) do

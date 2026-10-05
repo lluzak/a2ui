@@ -182,11 +182,24 @@ module A2ui
             end
           end
 
+          class Button < Component
+            def render
+              tag.button(
+                child_html,
+                **base_attributes(
+                  type: html.interactive? ? "submit" : "button",
+                  disabled: !valid?,
+                  class: "a2ui-button-#{property('variant') || 'default'}"
+                ).deep_merge(action_attributes)
+              )
+            end
+          end
+
           # The Basic Catalog's components, by the name a payload uses.
           COMPONENTS = {
             "Text" => Text, "Image" => Image, "Icon" => Icon, "Video" => Video, "AudioPlayer" => AudioPlayer,
             "Row" => Row, "Column" => Column, "List" => List, "Card" => Card, "Tabs" => Tabs, "Modal" => Modal,
-            "Divider" => Divider
+            "Divider" => Divider, "Button" => Button
           }.freeze
         end
       end

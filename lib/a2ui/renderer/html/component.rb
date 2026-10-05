@@ -109,6 +109,42 @@ module A2ui
 
           "flex: #{weight};"
         end
+
+        # What a component posts back when the user interacts with it.
+        #
+        # A surface can hold many controls inside one form, and the only thing
+        # the form cannot work out by itself is which one was activated. A
+        # submit button already answers that: the browser posts the name and
+        # value of the button that was pressed and of no other. Naming it for
+        # the component and valuing it with the event means an interaction
+        # needs no script at all - the host reads both from one parameter.
+        #
+        # The same facts stay on the element as data attributes, where they
+        # are readable by anything inspecting the markup.
+        #
+        # @param action [Hash, nil] the bound action
+        # @return [Hash]
+        def action_attributes(action = properties["action"])
+          return {} unless html.interactive?
+
+          event = action.is_a?(Hash) ? action["event"] : nil
+          return {} if event.nil?
+
+          {
+            name: "#{html.action_scope}[#{id}]",
+            value: event["name"],
+            data: {
+              a2ui_action: event["name"],
+              a2ui_source: id,
+              a2ui_context: JSON.generate(event["context"] || {})
+            }
+          }
+        end
+
+        # @return [Boolean] whether this component's own checks passed
+        def valid?
+          properties["isValid"] != false
+        end
       end
     end
   end
