@@ -82,6 +82,8 @@ module A2ui
     # The component tree's root, which every surface must define.
     ROOT_ID = "root"
 
+    SURFACE_ID_KEY = "surfaceId"
+
     # Agent-to-renderer message keys.
     CREATE_SURFACE_KEY = "createSurface"
     UPDATE_COMPONENTS_KEY = "updateComponents"
