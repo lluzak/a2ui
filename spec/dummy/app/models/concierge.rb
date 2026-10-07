@@ -2,12 +2,14 @@
 #
 # The whole integration is the instruction. A2ui writes the system prompt that
 # teaches the model the component catalog and the protocol rules; RubyLLM runs
-# the conversation.
+# the conversation and the tool calls.
 module Concierge
   # Cheap on purpose: the demo runs a lot of turns, and what it proves is the
   # protocol, not the model. Override with A2UI_MODEL for a stronger one.
   MODEL = ENV.fetch("A2UI_MODEL", "google/gemini-2.5-flash")
   PROVIDER = ENV.fetch("A2UI_PROVIDER", "openrouter").to_sym
+
+  TOOLS = [ Tools::FindRestaurants, Tools::BookTable ].freeze
 
   INSTRUCTION = A2ui.default_format.prompt(role: <<~ROLE)
     You are a travel concierge. Answer with a short sentence of prose and,
@@ -17,6 +19,11 @@ module Concierge
     Draw a new surface for each answer, with its own id, so it sits beside the
     reply it belongs to in the conversation. Update a surface you already drew
     only while the user is still filling it in.
+
+    When someone submits a surface you drew, call a tool with what they chose
+    rather than inventing an answer: find_restaurants to search, book_table to
+    book. Draw the result as a surface too - never leave a promise like "here
+    are your options" without the options beside it.
   ROLE
 
   # A fresh chat; it keeps its own history from then on.
@@ -28,5 +35,6 @@ module Concierge
   def self.chat
     RubyLLM.chat(model: MODEL, provider: PROVIDER, assume_model_exists: true)
       .with_instructions(INSTRUCTION)
+      .with_tools(*TOOLS)
   end
 end
