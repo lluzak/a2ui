@@ -9,6 +9,13 @@ RSpec.describe "the dummy app" do
     Rails.application
   end
 
+  around do |example|
+    Rails.application.reloader.prepare!
+    example.run
+  ensure
+    A2ui::Renderer::Html.default_components = nil
+  end
+
   it "renders a bundled example as a surface" do
     get "/gallery?example=00_simple-login-form"
 
@@ -17,6 +24,12 @@ RSpec.describe "the dummy app" do
       'data-a2ui-surface="gallery-simple-login-form"',
       'name="fields[/username]"'
     )
+  end
+
+  it "draws with the daisyUI components the app installed" do
+    get "/gallery?example=00_simple-login-form"
+
+    expect(last_response.body).to include('class="input w-full"', "btn btn-")
   end
 
   it "renders every bundled example" do

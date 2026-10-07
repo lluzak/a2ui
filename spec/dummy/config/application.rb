@@ -15,5 +15,9 @@ module Dummy
     config.consider_all_requests_local = true
     config.secret_key_base = "dummy"
     config.hosts.clear
+
+    # Every surface in the app draws with daisyUI, without each view asking.
+    # to_prepare runs again on reload, so an edited component is picked up.
+    config.to_prepare { A2ui::Renderer::Html.default_components = DaisyUi::COMPONENTS }
   end
 end
