@@ -74,4 +74,39 @@ RSpec.describe A2ui do
       expect(described_class.payload_in(reply(wrapped(broken)), format: described_class.default_format)).to be_nil
     end
   end
+
+  describe ".surfaces_in" do
+    def update(text) = { "version" => "v0.9.1", "updateComponents" => {
+      "surfaceId" => "s", "components" => [ { "id" => "root", "component" => "Text", "text" => text } ]
+    } }
+
+    let(:first) { reply(wrapped(payload)) }
+    let(:second) { reply(wrapped([ update("later") ])) }
+    let(:history) { [ first, reply("Just words."), second ] }
+
+    it "replays every payload, in order, into surfaces" do
+      surface = described_class.surfaces_in(history).surface("s")
+
+      expect(surface.root.properties["text"]).to eq("later")
+    end
+
+    it "stops at a message, to show the surface as it stood then" do
+      surface = described_class.surfaces_in(history, up_to: first).surface("s")
+
+      expect(surface.root.properties["text"]).to eq("hi")
+    end
+  end
+
+  describe ".surfaces_for" do
+    let(:first) { reply(wrapped(payload)) }
+    let(:history) { [ first, reply("Just words.") ] }
+
+    it "returns the surfaces a message touched" do
+      expect(described_class.surfaces_for(first, history: history).map(&:id)).to eq([ "s" ])
+    end
+
+    it "returns none for a message with no payload" do
+      expect(described_class.surfaces_for(history.last, history: history)).to eq([])
+    end
+  end
 end
