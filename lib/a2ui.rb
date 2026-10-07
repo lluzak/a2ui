@@ -100,5 +100,51 @@ module A2ui
     rescue Error
       nil
     end
+
+    # Replays every A2UI payload in a conversation, in order, into surface
+    # state.
+    #
+    # Surfaces accumulate over several turns. Rebuilding them from the history
+    # rather than holding them in memory means any process can draw the
+    # current surface, and a reloaded page shows what a live one does.
+    #
+    # @param messages [Enumerable<#message_text>] the conversation, oldest first
+    # @param format [Format] the catalogs to draw with
+    # @param up_to [#message_text, nil] stop after this message, to see the
+    #   surfaces as they stood at that point
+    # @return [Renderer::MessageProcessor] holding every surface
+    def surfaces_in(messages, format: default_format, up_to: nil)
+      # payload_in has already validated each one against the format.
+      processor = Renderer::MessageProcessor.new(catalogs: format.catalogs, validate: false)
+
+      messages.each do |message|
+        payload = payload_in(message, format: format)
+        processor.process(payload) if payload
+        break if up_to && message.equal?(up_to)
+      end
+
+      processor
+    end
+
+    # The surfaces one message created or changed, as they stood after it.
+    #
+    # @param message [#message_text]
+    # @param history [Enumerable<#message_text>] the conversation it belongs to
+    # @param format [Format]
+    # @return [Array<Renderer::Surface>]
+    def surfaces_for(message, history:, format: default_format)
+      payload = payload_in(message, format: format)
+      return [] if payload.nil?
+
+      processor = surfaces_in(history, format: format, up_to: message)
+      payload.filter_map { |entry| surface_id_in(entry) }.uniq.filter_map { |id| processor.surface(id) }
+    end
+
+    private
+
+    def surface_id_in(message)
+      body = message.values.grep(Hash).first if message.is_a?(Hash)
+      body&.dig(Constants::SURFACE_ID_KEY)
+    end
   end
 end
