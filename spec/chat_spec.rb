@@ -54,6 +54,41 @@ RSpec.describe "the live chat demo" do
     expect(last_response.body).to include('data-a2ui-surface="gallery-interactive-button"')
   end
 
+  it "hands a rejected payload back to the agent to fix" do
+    replies = [ rejected_payload, good_payload ]
+    allow_any_instance_of(Agent).to receive(:run) do |_agent, _text, subscriber:|
+      subscriber.agent_message(Agent::Reply.new(replies.shift))
+    end
+
+    post "/chat/messages", "text" => "hello"
+    follow_redirect!
+
+    expect(last_response.body).to include("Asking the agent to fix it")
+    expect(last_response.body).to include('data-a2ui-surface="gallery-interactive-button"')
+  end
+
+  # A date the model wrote as 2026-08-28T19:00, which is ISO-ish but matches
+  # none of the formats the catalog allows.
+  def rejected_payload
+    catalog = A2ui.default_format.default_catalog
+    wrap([
+      { "version" => "v0.9.1", "createSurface" => { "surfaceId" => "s1", "catalogId" => catalog.catalog_id } },
+      { "version" => "v0.9.1", "updateComponents" => { "surfaceId" => "s1", "components" => [
+        { "id" => "root", "component" => "DateTimeInput", "enableDate" => true,
+          "value" => { "path" => "/when" }, "min" => "2026-08-28T19:00" }
+      ] } }
+    ])
+  end
+
+  def good_payload
+    path = File.join(A2ui::Specification::ROOT, "v0_9_1/catalogs/basic/examples/00_interactive-button.json")
+    wrap(JSON.parse(File.read(path)).fetch("messages"))
+  end
+
+  def wrap(messages)
+    "Here you go. #{A2ui::Constants::OPEN_TAG}#{JSON.generate(messages)}#{A2ui::Constants::CLOSE_TAG}"
+  end
+
   it "disables a surface while the agent is working" do
     post "/chat/messages", "text" => "hello"
     follow_redirect!

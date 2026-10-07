@@ -60,6 +60,7 @@ class Conversation
     payload = A2ui.payload_in(event)
     return if payload.nil?
 
+    @drawing = payload
     @processor.process(payload)
     payload.each { |message| @payloads[surface_id_of(message)] << message }
 
@@ -69,6 +70,8 @@ class Conversation
     touched = payload.filter_map { |message| surface_id_of(message) }.uniq
     turns.each { |other| other.surface_ids -= touched }
     turn.surface_ids = touched.select { |sid| surface(sid) }
+  rescue A2ui::CompilationError, A2ui::ValidationError => e
+    retry_once(e)
   rescue A2ui::Error => e
     note(e.message)
   end
@@ -107,5 +110,19 @@ class Conversation
   def surface_id_of(message)
     body = message.values.grep(Hash).first
     body.is_a?(Hash) ? body["surfaceId"] : nil
+  end
+
+  # Hands the model its own rejection so it can correct the payload, as the
+  # protocol's own error message rather than prose: an agent told which field
+  # was wrong fixes that field, where one told "validation failed" tends to
+  # rewrite the whole surface.
+  def retry_once(error)
+    event = A2ui::ClientEvent.validation_failed(
+      error, surface_id: surface_id_of(Array(@drawing).first || {}).to_s
+    )
+    told = A2ui::ClientEvent::Error.new(event).to_prompt
+
+    note("#{told} Asking the agent to fix it.")
+    ReplyJob.perform_later(id, "#{told} Send the whole payload again, corrected.")
   end
 end
