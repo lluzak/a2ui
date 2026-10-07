@@ -1,0 +1,32 @@
+<% content_for :rail do %>
+  <aside class="bg-base-100 border-r border-base-300 w-72 min-h-full p-6">
+    <h1 class="text-xl font-semibold">Gallery</h1>
+    <p class="text-sm opacity-60 mb-4">Examples from the specification.</p>
+
+    <ul class="menu menu-sm px-0">
+      <% SurfacesController::EXAMPLES.each_key do |name| %>
+        <li>
+          <%= link_to name.sub(/\A\d+_/, "").tr("-", " "), surface_path(example: name),
+                      class: ("menu-active" if name == example_name) %>
+        </li>
+      <% end %>
+    </ul>
+  </aside>
+<% end %>
+
+<main class="flex-1 p-6 lg:p-10 max-w-4xl w-full mx-auto">
+  <h2 class="text-2xl font-semibold mb-6"><%= example_name.sub(/\A\d+_/, "").tr("-", " ") %></h2>
+
+  <div class="card bg-base-100 border border-base-300">
+    <div class="px-5 py-2 border-b border-base-300 flex justify-between text-xs font-mono opacity-50">
+      <span><%= surface.id %></span><span class="badge badge-ghost badge-sm">read only</span>
+    </div>
+    <div class="card-body">
+      <%= A2ui::Renderer::Html.new(surface: surface).render %>
+    </div>
+  </div>
+
+  <div class="mockup-code mt-6 text-xs">
+    <pre data-prefix="$"><code>data: <%= JSON.generate(surface.data_model.to_h) %></code></pre>
+  </div>
+</main>

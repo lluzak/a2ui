@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="nord">
+  <head>
+    <title>A2UI</title>
+    <%= csrf_meta_tags %>
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet" type="text/css">
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@5/themes.css" rel="stylesheet" type="text/css">
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+      /* A component the agent referenced but has not sent yet. */
+      [data-a2ui-awaiting] { min-height: 2.5rem; border-radius: var(--radius-box); }
+    </style>
+  </head>
+  <body class="bg-base-200 min-h-screen">
+    <div class="drawer lg:drawer-open">
+      <input id="rail" type="checkbox" class="drawer-toggle">
+
+      <div class="drawer-content flex flex-col">
+        <div class="navbar bg-base-100 border-b border-base-300 lg:hidden">
+          <label for="rail" class="btn btn-square btn-ghost drawer-button">&#9776;</label>
+          <span class="font-semibold px-2">A2UI</span>
+        </div>
+        <%= yield %>
+      </div>
+
+      <div class="drawer-side z-10">
+        <label for="rail" class="drawer-overlay"></label>
+        <%= yield :rail %>
+      </div>
+    </div>
+  </body>
+</html>
