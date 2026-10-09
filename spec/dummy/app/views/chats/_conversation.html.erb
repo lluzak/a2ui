@@ -1,0 +1,80 @@
+<%= turbo_frame_tag "conversation" do %>
+  <% if conversation.turns.empty? %>
+    <div class="text-center py-12 space-y-5">
+      <p class="text-5xl">✨</p>
+      <div>
+        <h2 class="text-2xl font-semibold">Ask for something that wants a form</h2>
+        <p class="opacity-70 mt-1">The agent replies in prose and draws you an interface underneath.</p>
+      </div>
+      <div class="flex flex-wrap gap-2 justify-center">
+        <% [ ["🍽️", "Help me pick a restaurant in Lisbon for Saturday night"],
+             ["✈️", "I want a weekend in Lisbon in May - ask me what you need"],
+             ["📅", "Book me a table for four, sometime this week"] ].each do |emoji, prompt| %>
+          <%= button_to "#{emoji} #{prompt.truncate(38)}", chat_messages_path, params: { text: prompt },
+                        class: "btn btn-sm btn-outline rounded-full",
+                        form: { data: { turbo_frame: "conversation" } } %>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+
+  <% conversation.turns.each do |turn| %>
+    <div class="chat <%= turn.role == "user" ? "chat-end" : "chat-start" %>">
+      <div class="chat-image avatar avatar-placeholder">
+        <div class="w-9 rounded-full bg-base-300 grid place-items-center text-lg">
+          <span><%= { "user" => "🧑", "agent" => "🪄", "tool" => "🔧" }.fetch(turn.role, "⚠️") %></span>
+        </div>
+      </div>
+      <div class="chat-header text-xs opacity-50">
+        <%= turn.role %>
+        <time class="ml-1"><%= turn.at&.strftime("%H:%M") %></time>
+      </div>
+      <div class="chat-bubble <%= "chat-bubble-error" if turn.role == "error" %>
+                  <%= "font-mono text-xs opacity-70" if turn.role == "tool" %>"><%= turn.text %></div>
+    </div>
+
+    <% Array(turn.surface_ids).filter_map { |id| conversation.surface(id) }.each do |surface| %>
+      <div class="card bg-base-100 border border-base-300 my-6 shadow-sm">
+        <div class="px-5 py-2 border-b border-base-300 flex justify-between items-center">
+          <span class="text-xs font-mono opacity-50"><%= surface.id %></span>
+          <span class="badge badge-ghost badge-sm gap-1">✨ drawn by the agent</span>
+        </div>
+        <div class="card-body" aria-busy="<%= conversation.thinking? %>">
+          <%= form_with url: chat_actions_path, method: :post, class: "space-y-4",
+                        data: { turbo_frame: "conversation" } do %>
+            <%= hidden_field_tag :surface, surface.id %>
+            <%# The protocol has no pending state, so this is a host decision:
+                one run at a time, enforced the native way. %>
+            <fieldset <%= "disabled" if conversation.thinking? %>
+                      class="<%= "opacity-50 transition-opacity" if conversation.thinking? %>">
+              <%= A2ui::Renderer::Html.new(surface: surface, action_path: chat_actions_path).render %>
+            </fieldset>
+          <% end %>
+        </div>
+
+        <details class="collapse collapse-arrow border-t border-base-300 rounded-none">
+          <summary class="collapse-title text-xs font-mono opacity-60 min-h-0 py-3">
+            payload · <%= conversation.payload_for(surface.id).size %> messages
+          </summary>
+          <div class="collapse-content">
+            <pre class="text-xs overflow-x-auto bg-base-200 rounded p-3"><%=
+              conversation.payload_for(surface.id).map { |message| JSON.generate(message) }.join("\n")
+            %></pre>
+          </div>
+        </details>
+      </div>
+    <% end %>
+  <% end %>
+
+  <% if conversation.thinking? %>
+    <div class="chat chat-start">
+      <div class="chat-image avatar avatar-placeholder">
+        <div class="w-9 rounded-full bg-base-300 grid place-items-center text-lg"><span>🪄</span></div>
+      </div>
+      <div class="chat-bubble flex items-center gap-2">
+        <span class="loading loading-dots loading-sm"></span> thinking
+      </div>
+    </div>
+  <% end %>
+
+<% end %>

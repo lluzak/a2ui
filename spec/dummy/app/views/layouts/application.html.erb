@@ -6,6 +6,9 @@
     <link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet" type="text/css">
     <link href="https://cdn.jsdelivr.net/npm/daisyui@5/themes.css" rel="stylesheet" type="text/css">
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- turbo-rails, not plain turbo: it defines <turbo-cable-stream-source>,
+         which subscribes the page to broadcasts. -->
+    <script type="module" src="https://cdn.jsdelivr.net/npm/@hotwired/turbo-rails@8.0.13/app/assets/javascripts/turbo.min.js"></script>
     <style>
       /* A component the agent referenced but has not sent yet. */
       [data-a2ui-awaiting] { min-height: 2.5rem; border-radius: var(--radius-box); }
