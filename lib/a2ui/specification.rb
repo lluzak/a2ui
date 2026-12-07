@@ -34,7 +34,7 @@ module A2ui
     end
 
     # The version string that appears in the `version` field of every
-    # message, e.g. "v0.9.1".
+    # message: "v0.9.1" or "1.0".
     #
     # @return [String]
     def protocol_version

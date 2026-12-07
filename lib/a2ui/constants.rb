@@ -10,7 +10,7 @@ module A2ui
     VERSION_1_0 = "1.0"
 
     SUPPORTED_VERSIONS = [ VERSION_0_9_1, VERSION_1_0 ].freeze
-    DEFAULT_VERSION = VERSION_0_9_1
+    DEFAULT_VERSION = VERSION_1_0
 
     # Where each version's bundled assets live, relative to
     # data/specification, and what the protocol calls its message

@@ -26,7 +26,7 @@ module A2ui
       # @param input [String]
       # @param depth [Integer]
       # @param specification [Specification, nil] whose keys the bindings and
-      #   calls are spelled with; v0.9.1's when nil
+      #   calls are spelled with; the default version's when nil
       # @return [Array<String, Hash>] the parts, in order
       # @raise [ExpressionError] on an unclosed or malformed hole
       def parse(input, depth: 0, specification: nil)

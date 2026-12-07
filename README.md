@@ -3,13 +3,13 @@
 A Ruby port of Google's [A2UI](https://github.com/google/A2UI): an agent answers
 with a user interface instead of prose, and a Rails host draws it as HTML.
 
-Protocol versions **v0.9.1** and **v1.0**. The specification is vendored under
+Protocol versions **v1.0** (the default) and **v0.9.1**. The specification is vendored under
 `data/specification/`; refresh it with `rake specification:refresh`.
 
 ## The agent half
 
 ```ruby
-format = A2ui.format(version: "0.9.1")
+format = A2ui.format  # v1.0; pass version: "0.9.1" for the older protocol
 
 # Teach the model the catalog and the protocol rules.
 system_prompt = format.prompt(role: "You plan trips.")

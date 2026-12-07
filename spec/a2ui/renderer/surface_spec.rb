@@ -88,14 +88,14 @@ RSpec.describe A2ui::Renderer::Surface do
       surface.data_model.set("/guests", 2)
       surface.apply_component({
         "id" => "confirm", "component" => "Button", "child" => "label",
-        "action" => { "event" => { "name" => "confirm", "context" => { "guests" => { "path" => "/guests" } } } }
+        "action" => { "event" => { "name" => "confirm", "context" => { "guests" => { "@path" => "/guests" } } } }
       })
     end
 
     it "builds a renderer-to-agent event with the context resolved" do
       event = surface.action_event(component_id: "confirm", action_name: "confirm")
 
-      expect(event["version"]).to eq("v0.9.1")
+      expect(event["version"]).to eq("1.0")
       expect(event["action"]).to include(
         "name" => "confirm", "surfaceId" => "s1", "sourceComponentId" => "confirm", "context" => { "guests" => 2 }
       )

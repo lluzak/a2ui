@@ -7,8 +7,8 @@ RSpec.describe A2ui do
 
   def payload(components = [ { "id" => "root", "component" => "Text", "text" => "hi" } ])
     [
-      { "version" => "v0.9.1", "createSurface" => { "surfaceId" => "s", "catalogId" => catalog_id } },
-      { "version" => "v0.9.1", "updateComponents" => { "surfaceId" => "s", "components" => components } }
+      { "version" => "1.0", "createSurface" => { "surfaceId" => "s", "catalogId" => catalog_id } },
+      { "version" => "1.0", "updateComponents" => { "surfaceId" => "s", "components" => components } }
     ]
   end
 
@@ -76,7 +76,7 @@ RSpec.describe A2ui do
   end
 
   describe ".surfaces_in" do
-    def update(text) = { "version" => "v0.9.1", "updateComponents" => {
+    def update(text) = { "version" => "1.0", "updateComponents" => {
       "surfaceId" => "s", "components" => [ { "id" => "root", "component" => "Text", "text" => text } ]
     } }
 

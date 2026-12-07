@@ -1,7 +1,7 @@
 # Draws the examples bundled with the A2UI specification.
 class SurfacesController < ApplicationController
   EXAMPLES = Dir.glob(
-    File.join(A2ui::Specification::ROOT, "v0_9_1", "catalogs", "basic", "examples", "*.json")
+    A2ui::Specification.for(A2ui::Constants::DEFAULT_VERSION).examples_glob
   ).sort.to_h { |path| [ File.basename(path, ".json"), path ] }.freeze
 
   helper_method :surface, :example_name

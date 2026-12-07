@@ -42,7 +42,7 @@ module A2ui
     #   format = A2ui.format(version: "1.0")
     #   format.prompt(role: "You plan trips.")
     #
-    # @param version [String] protocol version, v0.9.1 by default
+    # @param version [String] protocol version, v1.0 by default
     # @param catalogs [Array<CatalogConfig>, nil] in preference order
     # @param accepts_inline_catalogs [Boolean]
     # @return [Format]
@@ -50,7 +50,7 @@ module A2ui
       Format.new(version: version, catalogs: catalogs, accepts_inline_catalogs: accepts_inline_catalogs)
     end
 
-    # v0.9.1 with the bundled Basic Catalog. Memoised: loading and pruning
+    # v1.0 with the bundled Basic Catalog. Memoised: loading and pruning
     # schemas is not free.
     #
     # @return [Format]

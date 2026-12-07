@@ -6,8 +6,8 @@ RSpec.describe A2ui::Format do
   let(:basic_id) { format.default_catalog.catalog_id }
 
   describe "defaults" do
-    it "speaks v0.9.1 with the bundled Basic Catalog" do
-      expect(format.protocol_version).to eq("v0.9.1")
+    it "speaks v1.0 with the bundled Basic Catalog" do
+      expect(format.protocol_version).to eq("1.0")
       expect(format.default_catalog.name).to eq("basic")
     end
 

@@ -72,8 +72,8 @@ RSpec.describe "the live chat demo" do
   def rejected_payload
     catalog = A2ui.default_format.default_catalog
     wrap([
-      { "version" => "v0.9.1", "createSurface" => { "surfaceId" => "s1", "catalogId" => catalog.catalog_id } },
-      { "version" => "v0.9.1", "updateComponents" => { "surfaceId" => "s1", "components" => [
+      { "version" => "1.0", "createSurface" => { "surfaceId" => "s1", "catalogId" => catalog.catalog_id } },
+      { "version" => "1.0", "updateComponents" => { "surfaceId" => "s1", "components" => [
         { "id" => "root", "component" => "DateTimeInput", "enableDate" => true,
           "value" => { "path" => "/when" }, "min" => "2026-08-28T19:00" }
       ] } }
@@ -81,7 +81,7 @@ RSpec.describe "the live chat demo" do
   end
 
   def good_payload
-    path = File.join(A2ui::Specification::ROOT, "v0_9_1/catalogs/basic/examples/scaffold-interactive-button.json")
+    path = File.join(A2ui::Specification::ROOT, "v1_0/catalogs/basic/examples/scaffold-interactive-button.json")
     wrap(JSON.parse(File.read(path)).fetch("messages"))
   end
 

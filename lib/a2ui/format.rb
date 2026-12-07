@@ -11,7 +11,7 @@ module A2ui
   class Format
     attr_reader :version, :catalogs, :accepts_inline_catalogs
 
-    # @param version [String] protocol version, v0.9.1 by default
+    # @param version [String] protocol version, v1.0 by default
     # @param catalogs [Array<CatalogConfig>, nil] in preference order; the
     #   bundled Basic Catalog is used when none are given
     # @param accepts_inline_catalogs [Boolean] whether a client may extend the
@@ -34,7 +34,7 @@ module A2ui
       catalogs.map(&:catalog_id)
     end
 
-    # @return [String] the version string messages must carry, e.g. "v0.9.1"
+    # @return [String] the version string messages must carry, e.g. "1.0"
     def protocol_version
       Specification.for(version).protocol_version
     end
