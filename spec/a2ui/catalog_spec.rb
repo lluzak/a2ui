@@ -108,7 +108,7 @@ RSpec.describe A2ui::Catalog do
     it "concatenates the bundled few-shot examples with labelled markers" do
       examples = catalog.load_examples
 
-      expect(examples).to include("---BEGIN 00_simple-text---", "---END 00_simple-text---")
+      expect(examples).to include("---BEGIN scaffold-simple-text---", "---END scaffold-simple-text---")
     end
 
     it "returns an empty string when the catalog ships no examples" do

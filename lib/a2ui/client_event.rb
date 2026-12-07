@@ -130,7 +130,7 @@ module A2ui
         @surface_id = body["surfaceId"]
         @function_call_id = body["functionCallId"]
         call = body["callFunction"] || {}
-        @name = call["call"] || call["name"]
+        @name = call["@call"] || call["call"] || call["name"]
         @arguments = call["args"] || {}
       end
 
@@ -160,8 +160,12 @@ module A2ui
 
       # Stands in for a catalog when one is not supplied. The shared types
       # reference the catalog's function definitions, which only matter when
-      # validating a function call against a specific catalog.
-      PERMISSIVE_CATALOG = { "$defs" => { "anyFunction" => true } }.freeze
+      # validating a function call against a specific catalog. It declares
+      # `args` because v1.0's FunctionCall leaves that to the catalog and
+      # refuses any property nothing evaluated.
+      PERMISSIVE_CATALOG = {
+        "$defs" => { "anyFunction" => { "properties" => { "args" => { "type" => "object" } } } }
+      }.freeze
 
       attr_reader :version, :catalog
 

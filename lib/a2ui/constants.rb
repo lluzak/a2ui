@@ -19,13 +19,15 @@ module A2ui
       VERSION_0_9_1 => {
         directory: "v0_9_1",
         protocol_version: "v0.9.1",
+        reserved_prefix: "",
         agent_to_renderer: "json/server_to_client.json",
         renderer_to_agent: "json/client_to_server.json",
         common_types: "json/common_types.json"
       }.freeze,
       VERSION_1_0 => {
         directory: "v1_0",
-        protocol_version: "v1.0",
+        protocol_version: "1.0",
+        reserved_prefix: "@",
         agent_to_renderer: "json/agent_to_renderer.json",
         renderer_to_agent: "json/renderer_to_agent.json",
         common_types: "json/common_types.json"

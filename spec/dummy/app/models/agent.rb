@@ -63,7 +63,7 @@ class Agent
   # surface exists - a second createSurface for the same id is an error, and a
   # real agent updates the surface it already drew.
   def canned_reply
-    example = File.join(A2ui::Specification::ROOT, "v0_9_1/catalogs/basic/examples/00_interactive-button.json")
+    example = File.join(A2ui::Specification::ROOT, "v0_9_1/catalogs/basic/examples/scaffold-interactive-button.json")
     messages = JSON.parse(File.read(example)).fetch("messages")
     messages = messages.reject { |message| message.key?("createSurface") } unless @drawn.nil?
     @drawn = true

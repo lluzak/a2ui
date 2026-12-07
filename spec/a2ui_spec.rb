@@ -16,7 +16,7 @@ RSpec.describe A2ui do
 
   describe ".format" do
     it "configures a version" do
-      expect(described_class.format(version: "1.0").protocol_version).to eq("v1.0")
+      expect(described_class.format(version: "1.0").protocol_version).to eq("1.0")
     end
   end
 

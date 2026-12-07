@@ -11,6 +11,11 @@ module A2ui
     # without a slash (`user/name` as well as `/user/name`).
     PATH_PATTERN = %r{\A(?:(?:/(?:[^~/]|~[01])*)*|(?:[^~/]|~[01])+(?:/(?:[^~/]|~[01])*)*)\z}
 
+    # Both versions' spellings. v1.0 still has bare `path` on a list
+    # template and in updateDataModel, so either may appear in its payloads.
+    PATH_KEYS = %w[path @path].freeze
+    CALL_KEYS = %w[call @call].freeze
+
     module_function
 
     # @param component_groups [Array<Array<Hash>>] the component lists of the
@@ -94,7 +99,7 @@ module A2ui
       when Array
         node.each { |item| check_recursion_and_paths!(item, depth: depth + 1, function_depth: function_depth) }
       when Hash
-        check_path!(node["path"]) if node["path"].is_a?(String)
+        PATH_KEYS.each { |key| check_path!(node[key]) if node[key].is_a?(String) }
         descend_hash(node, depth, function_depth)
       end
     end
@@ -119,7 +124,7 @@ module A2ui
 
     # @api private
     def function_call?(node)
-      node.key?("call") && node.key?("args")
+      CALL_KEYS.any? { |key| node.key?(key) } && node.key?("args")
     end
 
     # @api private

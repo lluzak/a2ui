@@ -235,7 +235,7 @@ module A2ui
       # call and resolved against the calling context, so a template can reach
       # the same data a component property could.
       def format_string(template, context)
-        parts = Expression.parse(text(template))
+        parts = Expression.parse(text(template), specification: context&.specification)
 
         parts.map { |part| context ? context.resolve_text(part) : Coercion.to_text(part) }.join
       end

@@ -6,7 +6,7 @@
     <ul class="menu menu-sm px-0">
       <% SurfacesController::EXAMPLES.each_key do |name| %>
         <li>
-          <%= link_to name.sub(/\A\d+_/, "").tr("-", " "), surface_path(example: name),
+          <%= link_to name.delete_prefix("scaffold-").tr("-", " "), surface_path(example: name),
                       class: ("menu-active" if name == example_name) %>
         </li>
       <% end %>
@@ -17,7 +17,7 @@
 <% end %>
 
 <main class="flex-1 p-6 lg:p-10 max-w-4xl w-full mx-auto">
-  <h2 class="text-2xl font-semibold mb-6"><%= example_name.sub(/\A\d+_/, "").tr("-", " ") %></h2>
+  <h2 class="text-2xl font-semibold mb-6"><%= example_name.delete_prefix("scaffold-").tr("-", " ") %></h2>
 
   <div class="card bg-base-100 border border-base-300">
     <div class="px-5 py-2 border-b border-base-300 flex justify-between text-xs font-mono opacity-50">

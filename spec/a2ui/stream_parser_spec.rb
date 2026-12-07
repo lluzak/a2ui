@@ -216,8 +216,8 @@ RSpec.describe A2ui::StreamParser do
 
     let(:payload) do
       [
-        { "version" => "v1.0", "createSurface" => { "surfaceId" => "s1", "catalogId" => catalog.catalog_id } },
-        { "version" => "v1.0", "updateComponents" => {
+        { "version" => "1.0", "createSurface" => { "surfaceId" => "s1", "catalogId" => catalog.catalog_id } },
+        { "version" => "1.0", "updateComponents" => {
           "surfaceId" => "s1",
           "components" => [ { "id" => "root", "component" => "Text", "text" => "Hello" } ]
         } }
@@ -228,13 +228,13 @@ RSpec.describe A2ui::StreamParser do
       parts = stream(response)
       component_message = emitted_messages(parts).find { |message| message.key?("updateComponents") }
 
-      expect(component_message["version"]).to eq("v1.0")
+      expect(component_message["version"]).to eq("1.0")
       expect(emitted_components(parts).last["text"]).to eq("Hello")
     end
 
     it "sends components a v1.0 createSurface carried without repeating them" do
       body = [
-        { "version" => "v1.0", "createSurface" => {
+        { "version" => "1.0", "createSurface" => {
           "surfaceId" => "s1",
           "catalogId" => catalog.catalog_id,
           "components" => [ { "id" => "root", "component" => "Text", "text" => "Inline" } ]

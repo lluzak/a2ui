@@ -7,7 +7,7 @@ RSpec.describe A2ui::CatalogConfig do
 
       expect(catalog.component_names).to include("Text")
       expect(catalog.message_schema["$defs"]).to include("CreateSurfaceMessage")
-      expect(catalog.load_examples).to include("---BEGIN 00_simple-text---")
+      expect(catalog.load_examples).to include("---BEGIN scaffold-simple-text---")
       expect(catalog.instructions).to include("REQUIRED PROPERTIES")
     end
   end

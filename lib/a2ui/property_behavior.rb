@@ -39,10 +39,6 @@ module A2ui
       DataBinding DynamicValue DynamicString DynamicNumber DynamicBoolean DynamicStringList
     ].freeze
 
-    # The property that carries validation rules. It is named rather than
-    # typed in the schema, so it is matched by name here too.
-    CHECKABLE_PROPERTY = "checks"
-
     # Part of the component envelope, not of a component's own API.
     ENVELOPE_PROPERTIES = %w[id component].freeze
 
@@ -75,7 +71,10 @@ module A2ui
 
     # Follows a catalog's `$ref` chains and classifies what it finds.
     class Walker
+      # The property that carries validation rules is named rather than typed
+      # in the schema, so it is matched by name here too.
       def initialize(catalog)
+        @checks_key = Specification.for(catalog.version).checks_key
         @catalog_schema = catalog.catalog_schema
         @common_types = catalog.common_types_schema
       end
@@ -110,7 +109,7 @@ module A2ui
 
       def behavior_for(name, schema, component_schema, depth = 0)
         return STATIC if depth > MAX_DEPTH
-        return Behavior.new(kind: :checkable) if name == CHECKABLE_PROPERTY
+        return Behavior.new(kind: :checkable) if name == @checks_key
 
         kind = named_kind(schema, component_schema)
         return Behavior.new(kind: kind) if kind

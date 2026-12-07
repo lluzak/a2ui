@@ -314,4 +314,23 @@ RSpec.describe A2ui::Renderer::Html do
       expect(described_class.default_components).to be(A2ui::Renderer::Html::Components::Default::COMPONENTS)
     end
   end
+
+  describe "the bundled examples" do
+    %w[0.9.1 1.0].each do |version|
+      it "draws every v#{version} example with its bindings and calls resolved" do
+        bundled = A2ui::CatalogConfig.bundled(version: version).build(version: version)
+
+        leaks = Dir.glob(bundled.examples_glob).sort.filter_map do |path|
+          fresh = A2ui::Renderer::MessageProcessor.new(catalogs: [ bundled ])
+          fresh.process(JSON.parse(File.read(path))["messages"])
+          drawn = fresh.surface_list.select(&:renderable?).map { |s| described_class.new(surface: s).render.to_s }.join
+          found = drawn.scan(/@path|@call|&quot;path&quot;|&quot;call&quot;|\$\{/).uniq
+
+          "#{File.basename(path)}: #{found.join(', ')}" if found.any?
+        end
+
+        expect(leaks).to be_empty
+      end
+    end
+  end
 end

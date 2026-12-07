@@ -81,7 +81,7 @@ RSpec.describe "the live chat demo" do
   end
 
   def good_payload
-    path = File.join(A2ui::Specification::ROOT, "v0_9_1/catalogs/basic/examples/00_interactive-button.json")
+    path = File.join(A2ui::Specification::ROOT, "v0_9_1/catalogs/basic/examples/scaffold-interactive-button.json")
     wrap(JSON.parse(File.read(path)).fetch("messages"))
   end
 

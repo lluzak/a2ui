@@ -110,7 +110,8 @@ module A2ui
       # @param depth [Integer]
       # @return [ActiveSupport::SafeBuffer]
       def render_child(child, depth)
-        scope = DataContext.new(data_model: surface.data_model, path: child.path, functions: functions)
+        scope = DataContext.new(data_model: surface.data_model, path: child.path, functions: functions,
+          specification: Specification.for(surface.catalog.version))
 
         render_component(child.id, scope, depth + 1)
       end

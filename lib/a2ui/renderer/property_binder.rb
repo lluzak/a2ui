@@ -79,7 +79,7 @@ module A2ui
         component_id = template["componentId"]
         return [] if component_id.nil?
 
-        items = context.resolve({ "path" => template["path"] })
+        items = context.get(template["path"])
         return [] unless items.is_a?(Array)
 
         scope = context.nested(template["path"].to_s)

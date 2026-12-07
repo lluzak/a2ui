@@ -41,6 +41,18 @@ module A2ui
       @config.fetch(:protocol_version)
     end
 
+    # Keys a dynamic value is recognised by. v1.0 prefixes them with "@" so
+    # they cannot collide with a literal object's own keys.
+    #
+    # @return [String] "path" or "@path"
+    def path_key = reserved("path")
+
+    # @return [String] "call" or "@call"
+    def call_key = reserved("call")
+
+    # @return [String] "checks" or "@checks"
+    def checks_key = reserved("checks")
+
     # The schema for a single agent-to-renderer message. Named
     # `server_to_client.json` in v0.9.1 and `agent_to_renderer.json` in v1.0.
     #
@@ -91,6 +103,10 @@ module A2ui
     end
 
     private
+
+    def reserved(key)
+      "#{@config.fetch(:reserved_prefix)}#{key}"
+    end
 
     def document(relative_path)
       @documents[relative_path] ||= begin

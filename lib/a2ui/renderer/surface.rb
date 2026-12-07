@@ -89,7 +89,8 @@ module A2ui
       # @param functions [Functions]
       # @return [DataContext]
       def context(functions)
-        DataContext.new(data_model: data_model, path: "/", functions: functions)
+        DataContext.new(data_model: data_model, path: "/", functions: functions,
+          specification: Specification.for(catalog.version))
       end
 
       # @return [Hash] the data the renderer holds, as the client would report it

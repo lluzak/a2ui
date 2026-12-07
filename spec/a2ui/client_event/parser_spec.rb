@@ -117,7 +117,7 @@ RSpec.describe A2ui::ClientEvent::Parser do
 
     it "prefers the human-readable message v1.0 actions can carry" do
       payload = {
-        "version" => "v1.0",
+        "version" => "1.0",
         "action" => {
           "name" => "submit_booking",
           "userMessage" => "booked a table for two",
@@ -134,11 +134,11 @@ RSpec.describe A2ui::ClientEvent::Parser do
 
     it "describes a function call for feeding back to the model" do
       payload = {
-        "version" => "v1.0",
+        "version" => "1.0",
         "callAgentFunction" => {
           "surfaceId" => "s1",
           "functionCallId" => "call-1",
-          "callFunction" => { "call" => "search", "args" => { "query" => "lisbon" } }
+          "callFunction" => { "@call" => "search", "args" => { "query" => "lisbon" } }
         }
       }
 
@@ -150,11 +150,11 @@ RSpec.describe A2ui::ClientEvent::Parser do
 
     it "reads a request for the agent to run a function" do
       payload = {
-        "version" => "v1.0",
+        "version" => "1.0",
         "callAgentFunction" => {
           "surfaceId" => "s1",
           "functionCallId" => "call-1",
-          "callFunction" => { "call" => "search", "args" => { "query" => "lisbon" } }
+          "callFunction" => { "@call" => "search", "args" => { "query" => "lisbon" } }
         }
       }
 

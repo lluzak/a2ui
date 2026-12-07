@@ -189,12 +189,12 @@ RSpec.describe A2ui::Renderer::MessageProcessor do
 
     it "applies the components and data a createSurface carried" do
       message = {
-        "version" => "v1.0",
+        "version" => "1.0",
         "createSurface" => {
           "surfaceId" => "s1",
           "catalogId" => catalog.catalog_id,
           "dataModel" => { "who" => "world" },
-          "components" => [ { "id" => "root", "component" => "Text", "text" => { "path" => "/who" } } ]
+          "components" => [ { "id" => "root", "component" => "Text", "text" => { "@path" => "/who" } } ]
         }
       }
 

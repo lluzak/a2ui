@@ -148,9 +148,10 @@ module A2ui
         # @return [String, nil]
         def binding_path(name = "value")
           binding = component.properties[name]
-          return nil unless binding.is_a?(Hash) && binding["path"].is_a?(String)
+          path = binding[context.specification.path_key] if binding.is_a?(Hash)
+          return nil unless path.is_a?(String)
 
-          context.resolve_path(binding["path"])
+          context.resolve_path(path)
         end
 
         # The form field name for an input, which carries the pointer it

@@ -6,7 +6,8 @@ module A2ui
     #
     # Every value in an A2UI component is one of three things: a literal, a
     # `{"path": ...}` binding, or a `{"call": ..., "args": {...}}` function
-    # call. This turns any of them into a concrete value.
+    # call (`@path` and `@call` in v1.0). This turns any of them into a
+    # concrete value.
     #
     # A context also carries a scope. Children generated from a list template
     # get a context rooted at their own item, so a component written once with
@@ -19,16 +20,19 @@ module A2ui
         raise ExpressionError.new("No function library is configured; cannot call #{name.inspect}.", expression: name)
       end
 
-      attr_reader :data_model, :path, :functions
+      attr_reader :data_model, :path, :functions, :specification
 
       # @param data_model [DataModel] the surface's data
       # @param path [String] the absolute path this context is scoped to
       # @param functions [#call] invoked as (name, args, context) for a
       #   `{"call": ...}` value
-      def initialize(data_model:, path: "/", functions: NO_FUNCTIONS)
+      # @param specification [Specification] whose keys mark a binding or a call
+      def initialize(data_model:, path: "/", functions: NO_FUNCTIONS,
+        specification: Specification.for(Constants::DEFAULT_VERSION))
         @data_model = data_model
         @path = path
         @functions = functions
+        @specification = specification
       end
 
       # @param value [Object] a literal, a binding, or a function call
@@ -36,9 +40,9 @@ module A2ui
       def resolve(value)
         return value unless value.is_a?(Hash)
 
-        if value.key?("path")
-          data_model.get(resolve_path(value["path"]))
-        elsif value.key?("call")
+        if value.key?(specification.path_key)
+          data_model.get(resolve_path(value[specification.path_key]))
+        elsif value.key?(specification.call_key)
           invoke(value)
         else
           value
@@ -86,7 +90,8 @@ module A2ui
       # @param relative [String]
       # @return [DataContext]
       def nested(relative)
-        self.class.new(data_model: data_model, path: resolve_path(relative), functions: functions)
+        self.class.new(data_model: data_model, path: resolve_path(relative), functions: functions,
+          specification: specification)
       end
 
       # Resolves the bindings inside an action so the renderer can report what
@@ -116,7 +121,7 @@ module A2ui
       private
 
       def invoke(value)
-        name = value["call"]
+        name = value[specification.call_key]
         args = (value["args"] || {}).transform_values { |argument| resolve(argument) }
 
         functions.call(name, args, self)
