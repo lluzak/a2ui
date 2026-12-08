@@ -46,6 +46,25 @@ event = surface.action_event(component_id:, action_name:)
 `action_event` builds the event from what the agent declared, never from what
 the browser sent.
 
+A button whose action is `openUrl` renders as a link that opens in a new tab.
+
+### Function calls (v1.0)
+
+The agent can ask the renderer to run a catalog function with
+`callRendererFunction`. `MessageProcessor` runs it only if the catalog marks the
+function `agentOnly` or `rendererOrAgent` (the Basic Catalog marks none). It
+answers every call, refusals included, and the answers wait until you take them:
+
+```ruby
+processor.process(messages)
+processor.take_function_responses  # rendererFunctionResponse messages for the agent
+```
+
+`take_function_responses` hands each answer over once. If you rebuild surfaces
+by replaying the whole conversation, take answers only from the messages that
+are new. The agent's `agentFunctionResponse` replies are kept in
+`processor.agent_function_responses`, keyed by call id.
+
 ## Your own components
 
 The Basic Catalog lives in `A2ui::Renderer::Html::Components::Default`.

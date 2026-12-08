@@ -114,6 +114,10 @@ module A2ui
     ACTION_KEY = "action"
     ERROR_KEY = "error"
     CALL_AGENT_FUNCTION_KEY = "callAgentFunction"
+    RENDERER_FUNCTION_RESPONSE_KEY = "rendererFunctionResponse"
+
+    # Who a v1.0 catalog function may be called by. Unset means rendererOnly.
+    AGENT_CALLERS = %w[agentOnly rendererOrAgent].freeze
 
     # Messages whose bodies carry a components list. createSurface does so in
     # v1.0 but not v0.9.1; reading both costs nothing and misses nothing.

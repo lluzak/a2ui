@@ -184,6 +184,8 @@ module A2ui
 
           class Button < Component
             def render
+              return link if open_url
+
               tag.button(
                 child_html,
                 **base_attributes(
@@ -192,6 +194,28 @@ module A2ui
                   class: "a2ui-button-#{property('variant') || 'default'}"
                 ).deep_merge(action_attributes)
               )
+            end
+
+            private
+
+            # An openUrl action is resolved at bind time to the checked URL. A
+            # link opens it on the user's own click, which is the activation
+            # the function requires, and needs no script.
+            def link
+              tag.a(
+                child_html,
+                **base_attributes(
+                  href: open_url,
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                  class: "a2ui-button-#{property('variant') || 'default'}"
+                )
+              )
+            end
+
+            def open_url
+              action = property("action")
+              action["openUrl"] if action.is_a?(Hash)
             end
           end
 

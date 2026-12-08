@@ -148,6 +148,23 @@ RSpec.describe A2ui::ClientEvent::Parser do
       expect([ event.action?, event.error? ]).to eq([ false, false ])
     end
 
+    it "reads the renderer's answer to a function the agent called" do
+      event = parser.parse({ "version" => "1.0",
+                             "rendererFunctionResponse" => { "functionCallId" => "c1", "value" => [ 1920, 1080 ] } })
+
+      expect(event.to_prompt).to eq('The renderer answered function call "c1" with [1920,1080].')
+      expect(event.error?).to be(false)
+    end
+
+    it "reads a refused function call as an error" do
+      event = parser.parse({ "version" => "1.0", "rendererFunctionResponse" => {
+        "functionCallId" => "c1", "error" => { "code" => "INVALID_FUNCTION_CALL", "message" => "Not allowed." }
+      } })
+
+      expect(event.to_prompt).to eq('The renderer refused function call "c1" with INVALID_FUNCTION_CALL: Not allowed.')
+      expect(event.error?).to be(true)
+    end
+
     it "reads a request for the agent to run a function" do
       payload = {
         "version" => "1.0",

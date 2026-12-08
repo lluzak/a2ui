@@ -122,6 +122,17 @@ RSpec.describe A2ui::Renderer::Html do
       ]
     end
 
+    it "draws an openUrl action as a link the user opens themselves" do
+      build([
+        { "id" => "root", "component" => "Button", "child" => "label",
+          "action" => { "functionCall" => { "call" => "openUrl", "args" => { "url" => "https://a2ui.org" } } } },
+        { "id" => "label", "component" => "Text", "text" => "Docs" }
+      ])
+
+      expect(html).to include('href="https://a2ui.org"', 'rel="noopener noreferrer"')
+      expect(html).not_to include("<button")
+    end
+
     it "carries the action and its resolved context in the markup" do
       build(components, data: { "guests" => 2 })
 
