@@ -258,6 +258,18 @@ RSpec.describe A2ui::Renderer::Html do
       expect(html).to include('value="2" checked')
     end
 
+    it "moves the selection when the agent updates the bound data" do
+      options = [ { "label" => "One", "value" => "1" }, { "label" => "Two", "value" => "2" } ]
+      build([ { "id" => "root", "component" => "ChoicePicker", "options" => options,
+                "value" => { "path" => "/picked" } } ], data: { "picked" => [ "1" ] })
+
+      processor.process([ { "version" => "v0.9.1",
+                            "updateDataModel" => { "surfaceId" => "s1", "path" => "/picked", "value" => [ "2" ] } } ])
+
+      expect(html.scan(/checked="checked"/).size).to eq(1)
+      expect(html).to include('value="2" checked')
+    end
+
     it "picks the date input type from what the payload enabled" do
       build([ { "id" => "root", "component" => "DateTimeInput", "value" => { "path" => "/when" },
                 "enableTime" => true } ])

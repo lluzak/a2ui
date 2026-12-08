@@ -69,6 +69,37 @@ RSpec.describe "the live chat demo" do
     expect(last_response.body).to include('data-a2ui-surface="gallery-interactive-button"')
   end
 
+  it "sends what the user picked with the button that submits it" do
+    catalog = A2ui.default_format.default_catalog
+    replies = [ wrap([
+      { "version" => "1.0", "createSurface" => { "surfaceId" => "booking", "catalogId" => catalog.catalog_id } },
+      { "version" => "1.0", "updateDataModel" => { "surfaceId" => "booking", "path" => "/time", "value" => "18:00" } },
+      { "version" => "1.0", "updateComponents" => { "surfaceId" => "booking", "components" => [
+        { "id" => "root", "component" => "Column", "children" => %w[time book] },
+        { "id" => "time", "component" => "ChoicePicker", "value" => { "@path" => "/time" },
+          "options" => [ { "label" => "18:00", "value" => "18:00" }, { "label" => "19:00", "value" => "19:00" } ] },
+        { "id" => "book", "component" => "Button", "child" => "book_label",
+          "action" => { "event" => { "name" => "book", "context" => { "time" => { "@path" => "/time" } } } } },
+        { "id" => "book_label", "component" => "Text", "text" => "Book" }
+      ] } }
+    ]) ]
+    heard = []
+    allow_any_instance_of(Agent).to receive(:run) do |_agent, text, subscriber:|
+      heard << text
+      subscriber.agent_message(Agent::Reply.new(replies.shift || "Booked."))
+    end
+
+    post "/chat/messages", "text" => "book me a table"
+    follow_redirect!
+    expect(last_response.body).to include('name="fields[/time]" value="18:00" checked')
+
+    post "/chat/actions", { "surface" => "booking", "fields" => { "/time" => "19:00" }, "trigger" => { "book" => "book" } }
+
+    expect(heard.last).to eq(
+      'The user triggered "book" on component "book" of surface "booking" with {"time":"19:00"}.'
+    )
+  end
+
   it "runs a function the agent calls on the renderer and hands it the answer" do
     replies = [ wrap([ { "version" => "1.0", "callRendererFunction" => { "functionCallId" => "now",
       "callFunction" => { "@call" => "currentTime", "catalogId" => DemoCatalog::FORMAT.default_catalog.catalog_id,
