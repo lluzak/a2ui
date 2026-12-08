@@ -112,10 +112,14 @@ module A2ui
     # @param format [Format] the catalogs to draw with
     # @param up_to [#message_text, nil] stop after this message, to see the
     #   surfaces as they stood at that point
-    # @return [Renderer::MessageProcessor] holding every surface
-    def surfaces_in(messages, format: default_format, up_to: nil)
+    # @param functions [Renderer::Functions] what bindings may call
+    # @return [Renderer::MessageProcessor] holding every surface. The agent's
+    #   callRendererFunction messages are not run again: they were answered
+    #   when they arrived.
+    def surfaces_in(messages, format: default_format, up_to: nil, functions: Renderer::Functions.new)
       # payload_in has already validated each one against the format.
-      processor = Renderer::MessageProcessor.new(catalogs: format.catalogs, validate: false)
+      processor = Renderer::MessageProcessor.new(catalogs: format.catalogs, functions: functions,
+        validate: false, answer_calls: false)
 
       messages.each do |message|
         payload = payload_in(message, format: format)
@@ -131,12 +135,13 @@ module A2ui
     # @param message [#message_text]
     # @param history [Enumerable<#message_text>] the conversation it belongs to
     # @param format [Format]
+    # @param functions [Renderer::Functions]
     # @return [Array<Renderer::Surface>]
-    def surfaces_for(message, history:, format: default_format)
+    def surfaces_for(message, history:, format: default_format, functions: Renderer::Functions.new)
       payload = payload_in(message, format: format)
       return [] if payload.nil?
 
-      processor = surfaces_in(history, format: format, up_to: message)
+      processor = surfaces_in(history, format: format, up_to: message, functions: functions)
       payload.filter_map { |entry| surface_id_in(entry) }.uniq.filter_map { |id| processor.surface(id) }
     end
 

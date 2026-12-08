@@ -19,10 +19,13 @@ module A2ui
       # @param validate [Boolean] check each message against its catalog before
       #   applying it; worth leaving on for payloads from anywhere but your own
       #   agent, which validated them on the way out
-      def initialize(catalogs:, functions: Functions.new, validate: true)
+      # @param answer_calls [Boolean] run callRendererFunction messages; off
+      #   when replaying history, whose calls were answered the first time
+      def initialize(catalogs:, functions: Functions.new, validate: true, answer_calls: true)
         @catalogs = Array(catalogs)
         @functions = functions
         @validate = validate
+        @answer_calls = answer_calls
         @surfaces = {}
         @function_responses = []
         @agent_function_responses = {}
@@ -183,6 +186,7 @@ module A2ui
         body = message[key]
         call_id = body["functionCallId"] if body.is_a?(Hash)
         raise ValidationError, "callRendererFunction carries no functionCallId." unless call_id.is_a?(String)
+        return nil unless @answer_calls
 
         outcome = run_for_agent(message, body)
         @function_responses << {

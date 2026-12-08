@@ -18,13 +18,13 @@ class Conversation
     STORE.delete(id)
   end
 
-  def initialize(id = SecureRandom.uuid, format: A2ui.default_format)
+  def initialize(id = SecureRandom.uuid, format: DemoCatalog::FORMAT)
     @id = id
     @format = format
     @turns = []
     @thinking = false
     @agent = Agent.new
-    @processor = A2ui::Renderer::MessageProcessor.new(catalogs: format.catalogs)
+    @processor = A2ui::Renderer::MessageProcessor.new(catalogs: format.catalogs, functions: DemoCatalog::FUNCTIONS)
     @payloads = Hash.new { |hash, id| hash[id] = [] }
   end
 
@@ -70,6 +70,7 @@ class Conversation
     touched = payload.filter_map { |message| surface_id_of(message) }.uniq
     turns.each { |other| other.surface_ids -= touched }
     turn.surface_ids = touched.select { |sid| surface(sid) }
+    answer_function_calls
   rescue A2ui::CompilationError, A2ui::ValidationError => e
     retry_once(e)
   rescue A2ui::Error => e
@@ -110,6 +111,14 @@ class Conversation
   def surface_id_of(message)
     body = message.values.grep(Hash).first
     body.is_a?(Hash) ? body["surfaceId"] : nil
+  end
+
+  # The agent asked the renderer to run a function. The answer goes back as
+  # the next turn, the same way an action on a surface does.
+  def answer_function_calls
+    @processor.take_function_responses.each do |response|
+      ask(A2ui::ClientEvent::Parser.new(catalog: @format.default_catalog).parse(response).to_prompt)
+    end
   end
 
   # Hands the model its own rejection so it can correct the payload, as the

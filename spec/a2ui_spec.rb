@@ -95,6 +95,19 @@ RSpec.describe A2ui do
 
       expect(surface.root.properties["text"]).to eq("hi")
     end
+
+    it "hands the functions it is given to the surfaces it rebuilds" do
+      functions = A2ui::Renderer::Functions.new
+
+      expect(described_class.surfaces_in(history, functions: functions).functions).to be(functions)
+    end
+
+    it "does not run the agent's function calls again" do
+      call = { "version" => "1.0", "callRendererFunction" => { "functionCallId" => "c1",
+        "callFunction" => { "@call" => "formatString", "catalogId" => catalog_id, "args" => { "value" => "hi" } } } }
+
+      expect(described_class.surfaces_in([ reply(wrapped([ call ])) ]).take_function_responses).to be_empty
+    end
   end
 
   describe ".surfaces_for" do

@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
 require_relative "dummy_helper"
+require "active_support/testing/time_helpers"
 
 RSpec.describe "the live chat demo" do
   include Rack::Test::Methods
+  include ActiveSupport::Testing::TimeHelpers
 
   def app
     Rails.application
@@ -67,6 +69,21 @@ RSpec.describe "the live chat demo" do
     expect(last_response.body).to include('data-a2ui-surface="gallery-interactive-button"')
   end
 
+  it "runs a function the agent calls on the renderer and hands it the answer" do
+    replies = [ wrap([ { "version" => "1.0", "callRendererFunction" => { "functionCallId" => "now",
+      "callFunction" => { "@call" => "currentTime", "catalogId" => DemoCatalog::FORMAT.default_catalog.catalog_id,
+                          "args" => {} } } } ]), good_payload ]
+    heard = []
+    allow_any_instance_of(Agent).to receive(:run) do |_agent, text, subscriber:|
+      heard << text
+      subscriber.agent_message(Agent::Reply.new(replies.shift))
+    end
+
+    travel_to(Time.utc(2026, 8, 28, 19)) { post "/chat/messages", "text" => "book me a table" }
+
+    expect(heard.last).to eq('The renderer answered function call "now" with "2026-08-28T19:00:00Z".')
+  end
+
   # A date the model wrote as 2026-08-28T19:00, which is ISO-ish but matches
   # none of the formats the catalog allows.
   def rejected_payload
@@ -75,7 +92,7 @@ RSpec.describe "the live chat demo" do
       { "version" => "1.0", "createSurface" => { "surfaceId" => "s1", "catalogId" => catalog.catalog_id } },
       { "version" => "1.0", "updateComponents" => { "surfaceId" => "s1", "components" => [
         { "id" => "root", "component" => "DateTimeInput", "enableDate" => true,
-          "value" => { "path" => "/when" }, "min" => "2026-08-28T19:00" }
+          "value" => { "@path" => "/when" }, "min" => "2026-08-28T19:00" }
       ] } }
     ])
   end

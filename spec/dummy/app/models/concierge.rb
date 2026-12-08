@@ -11,7 +11,7 @@ module Concierge
 
   TOOLS = [ Tools::FindRestaurants, Tools::BookTable ].freeze
 
-  INSTRUCTION = A2ui.default_format.prompt(role: <<~ROLE)
+  INSTRUCTION = DemoCatalog::FORMAT.prompt(role: <<~ROLE)
     You are a travel concierge. Answer with a short sentence of prose and,
     whenever the reply would benefit from a form, a list, or a choice, an A2UI
     surface.
@@ -24,6 +24,10 @@ module Concierge
     rather than inventing an answer: find_restaurants to search, book_table to
     book. Draw the result as a surface too - never leave a promise like "here
     are your options" without the options beside it.
+
+    You do not know today's date. Before you offer dates, send a
+    callRendererFunction message calling currentTime, and wait for the
+    renderer's answer.
   ROLE
 
   # A fresh chat; it keeps its own history from then on.

@@ -60,10 +60,16 @@ processor.process(messages)
 processor.take_function_responses  # rendererFunctionResponse messages for the agent
 ```
 
-`take_function_responses` hands each answer over once. If you rebuild surfaces
-by replaying the whole conversation, take answers only from the messages that
-are new. The agent's `agentFunctionResponse` replies are kept in
-`processor.agent_function_responses`, keyed by call id.
+`take_function_responses` hands each answer over once. Send each one back as the
+agent's next turn: `ClientEvent::Parser#parse(response).to_prompt` writes it.
+`A2ui.surfaces_in` does not run calls again when it replays history, so process
+each new reply as it arrives and take its answers then. The agent's
+`agentFunctionResponse` replies are kept in `processor.agent_function_responses`,
+keyed by call id.
+
+The demo's catalog (`spec/dummy/app/models/demo_catalog.rb`) adds a
+`currentTime` function the agent can call, and `Conversation` sends the answer
+back to the agent.
 
 ## Your own components
 
