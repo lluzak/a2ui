@@ -63,6 +63,9 @@ Later, when needed:
   while the block is still arriving.
 - **Decompiler** (`express/decompiler.yaml`): only needed to show the model a
   surface it did not write, or to build Express few-shot examples from JSON.
+- **Direct JSON backlog**: the 42 cases listed in `spec/conformance_spec.rb`
+  (no-block replies, missing opening tag recovery, PayloadFixer repairs,
+  callRendererFunction checks).
 - **Per-line repair** with a fast model, from the proposal's error recovery
   section. The existing "hand the rejected payload back" loop covers it until
   latency says otherwise.
@@ -72,7 +75,8 @@ Later, when needed:
 - [x] 0. Branch from `refresh-specification`, rebased onto `origin/main`
 - [x] 1. Vendor
 - [x] 2. Separate the format
-- [ ] 3. Conformance harness
+- [x] 3. Conformance harness (Direct JSON: 29 pass, 42 in the backlog in
+  `spec/conformance_spec.rb`, `wrap` has no runner)
 - [ ] 4. Parser
 - [ ] 5. Compiler
 - [ ] 6. Response parsing
