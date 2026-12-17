@@ -59,7 +59,30 @@ module A2ui
       end
     end
 
-    FORMATS = { json: Json }.freeze
+    # The model writes A2UI Express inside `<a2ui>` tags, which compiles to
+    # the same messages in roughly a third of the tokens.
+    class Express
+      def name
+        :express
+      end
+
+      def open_tag
+        "<a2ui>"
+      end
+
+      def close_tag
+        "</a2ui>"
+      end
+
+      # @param raw [String] the contents of one block
+      # @param catalog [Catalog]
+      # @return [Array<Hash>]
+      def compile(raw, catalog:)
+        A2ui::Express::Compiler.new(catalog).compile(raw)
+      end
+    end
+
+    FORMATS = { json: Json, express: Express }.freeze
 
     # @param format [Symbol, String, #compile] a format's name, or a format
     # @return [#compile]

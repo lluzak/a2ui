@@ -10,7 +10,8 @@ RSpec.describe "A2UI conformance" do
   root = File.join(A2ui::Specification::ROOT, "conformance")
 
   suites = {
-    "direct_json" => %w[agent/direct_json/response_parser.yaml agent/direct_json/compiler.yaml]
+    "direct_json" => %w[agent/direct_json/response_parser.yaml agent/direct_json/compiler.yaml],
+    "express" => %w[agent/express/compiler.yaml]
   }
 
   # Cases we do not meet yet, with the reason. They run as pending, so one
@@ -71,6 +72,26 @@ RSpec.describe "A2UI conformance" do
       test_compile_json_call_renderer_function_renderer_only_is_a_validation_error
       test_compile_json_call_renderer_function_unknown_directive_in_args_is_a_validation_error
       test_compile_json_call_renderer_function_unknown_function_is_a_validation_error
+      test_compile_express_standalone_call_renderer_only_function_is_validation_error
+      test_compile_express_standalone_call_user_activation_function_is_validation_error
+    ],
+    "the validator does not reject a binding inside a static object" => %w[
+      test_compile_express_map_with_call_like_keys_still_rejects_bindings
+    ],
+    "Parser validates a block that only updates a surface as if it created one" => %w[
+      test_compile_express_components_without_root_is_update_components
+    ],
+    "Express compiles to v1.0 only" => %w[
+      test_compile_express_event_user_message_before_v1_is_a_validation_error
+      test_compile_express_index_system_function_before_v1_0_is_a_validation_error
+      test_compile_express_unreferenced_variable_holding_a_system_function_before_v1_0_is_a_validation_error
+    ],
+    "a parser holds one catalog" => %w[
+      test_compile_express_index_system_function_with_several_catalogs_names_no_catalog
+      test_compile_express_surface_targeting_names_a_catalog
+    ],
+    "compile takes a block's contents; unwrap strips the tags" => %w[
+      test_compile_express_sentinel_tags_inside_strings_and_comments_preserved
     ]
   }.flat_map { |reason, names| names.map { |name| [ name, reason ] } }.to_h
 
@@ -90,9 +111,20 @@ RSpec.describe "A2UI conformance" do
     path = spec.is_a?(String) ? spec : nil
     document = path ? JSON.parse(File.read(File.join(conformance_root, path))) : spec
     document = { "catalogId" => path }.merge(document) unless document.key?("catalogId")
+    # Our validator reads the unions from `$defs/anyComponent` and
+    # `$defs/anyFunction`, which a few fixtures leave out.
+    document = document.merge("$defs" => unions(document)) unless document["$defs"]
     version = document.fetch("protocolVersion", "1.0")
 
     A2ui::CatalogConfig.from_schema(name: document["catalogId"], schema: document).build(version: version)
+  end
+
+  def unions(document)
+    union = lambda do |section, discriminator|
+      refs = document.fetch(section, {}).keys.map { |name| { "$ref" => "#/#{section}/#{name}" } }
+      refs.empty? ? { "not" => {} } : { "oneOf" => refs, "discriminator" => { "propertyName" => discriminator } }
+    end
+    { "anyComponent" => union.call("components", "component"), "anyFunction" => union.call("functions", "@call") }
   end
 
   def parser_for(test)
@@ -167,7 +199,15 @@ RSpec.describe "A2UI conformance" do
                   expect(error.message).to match(Regexp.new(expected["message"])) if expected["message"]
                 }
               else
-                expect(run_action(test)).to eq(test["expect"])
+                actual = run_action(test)
+                # Present but not compared: the wording is the implementation's.
+                test.fetch("expect_present", []).each do |pointer|
+                  *parents, key = pointer.delete_prefix("/").split("/").map { |part| part.match?(/\A\d+\z/) ? part.to_i : part }
+                  container = parents.empty? ? actual : actual.dig(*parents)
+                  expect(container).to include(key)
+                  container.delete(key)
+                end
+                expect(actual).to eq(test["expect"])
               end
             end
           end

@@ -68,6 +68,9 @@ Later, when needed:
 - **Direct JSON backlog**: the 42 cases listed in `spec/conformance_spec.rb`
   (no-block replies, missing opening tag recovery, PayloadFixer repairs,
   callRendererFunction checks).
+- **Update-only blocks**: `Parser#compile` checks a block with no
+  `createSurface` for a root, so a follow-up `updateComponents` is rejected.
+  Upstream assumes the surface exists. Affects JSON too.
 - **Per-line repair** with a fast model, from the proposal's error recovery
   section. The existing "hand the rejected payload back" loop covers it until
   latency says otherwise.
@@ -80,7 +83,8 @@ Later, when needed:
 - [x] 3. Conformance harness (Direct JSON: 29 pass, 42 in the backlog in
   `spec/conformance_spec.rb`, `wrap` has no runner)
 - [x] 4. Parser
-- [ ] 5. Compiler
+- [x] 5. Compiler (`express/compiler.yaml`: 127 pass, 12 in the backlog: v0.9,
+  several catalogs, validator gaps, update-only blocks)
 - [ ] 6. Response parsing
 - [ ] 7. Prompt
 - [ ] 8. Switch
