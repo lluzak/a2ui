@@ -1,0 +1,75 @@
+# frozen_string_literal: true
+
+require "json"
+
+module A2ui
+  # The notation a model writes A2UI in. Whatever it is, it compiles to the
+  # same wire messages, so validation and rendering never see the difference.
+  #
+  # A format is stateless and lives as long as the agent; parsers and stream
+  # parsers hold the per-response state.
+  module InferenceFormats
+    # The model writes the wire messages themselves, inside `<a2ui-json>` tags.
+    class Json
+      def name
+        :json
+      end
+
+      def open_tag
+        Constants::OPEN_TAG
+      end
+
+      def close_tag
+        Constants::CLOSE_TAG
+      end
+
+      # @return [String] how the model is told to deliver a payload
+      def workflow_rules
+        Constants::DEFAULT_WORKFLOW_RULES
+      end
+
+      # @param catalog [Catalog]
+      # @return [String] the catalog as the model is shown it
+      def catalog_section(catalog)
+        catalog.render_as_llm_instructions
+      end
+
+      # @param catalog [Catalog]
+      # @return [String] few-shot examples, or an empty string
+      def examples(catalog, validate: false)
+        catalog.load_examples(validate: validate)
+      end
+
+      # @param raw [String] the contents of one block
+      # @param catalog [Catalog]
+      # @return [Array<Hash>] the messages the block carries
+      def compile(raw, catalog:)
+        PayloadFixer.parse(raw)
+      end
+
+      # @param messages [Array<Hash>]
+      # @return [String] the contents of a block that compiles to them
+      def decompile(messages)
+        JSON.pretty_generate(messages)
+      end
+
+      # @return [StreamParser]
+      def stream_parser(catalog, validate: true)
+        StreamParser.new(catalog, validate: validate)
+      end
+    end
+
+    FORMATS = { json: Json }.freeze
+
+    # @param format [Symbol, String, #compile] a format's name, or a format
+    # @return [#compile]
+    def self.for(format)
+      return format if format.respond_to?(:compile)
+
+      klass = FORMATS[format.to_s.to_sym]
+      raise ArgumentError, "Unknown inference format #{format.inspect}; expected one of #{FORMATS.keys.join(', ')}." unless klass
+
+      klass.new
+    end
+  end
+end

@@ -19,6 +19,7 @@ require "a2ui/parser"
 require "a2ui/json_healer"
 require "a2ui/stream_parser"
 require "a2ui/prompt_generator"
+require "a2ui/inference_formats"
 require "a2ui/client_event"
 require "a2ui/format"
 require "a2ui/renderer/coercion"
@@ -45,9 +46,12 @@ module A2ui
     # @param version [String] protocol version, v1.0 by default
     # @param catalogs [Array<CatalogConfig>, nil] in preference order
     # @param accepts_inline_catalogs [Boolean]
+    # @param inference [Symbol] the notation the model writes, :json
     # @return [Format]
-    def format(version: Constants::DEFAULT_VERSION, catalogs: nil, accepts_inline_catalogs: false)
-      Format.new(version: version, catalogs: catalogs, accepts_inline_catalogs: accepts_inline_catalogs)
+    def format(version: Constants::DEFAULT_VERSION, catalogs: nil, accepts_inline_catalogs: false,
+      inference: :json)
+      Format.new(version: version, catalogs: catalogs, accepts_inline_catalogs: accepts_inline_catalogs,
+        inference: inference)
     end
 
     # v1.0 with the bundled Basic Catalog. Memoised: loading and pruning
@@ -61,11 +65,14 @@ module A2ui
     # A message's conversational text with any A2UI blocks taken out.
     #
     # @param content [String, Object] a message's content
+    # @param format [Format] whose tags mark the blocks
     # @return [String]
-    def prose_in(content)
-      return content.to_s unless content.is_a?(String) && content.include?(Constants::OPEN_TAG)
+    def prose_in(content, format: default_format)
+      inference = format.inference
+      return content.to_s unless content.is_a?(String) && content.include?(inference.open_tag)
 
-      BlockLexer.new.tokenize(content).map(&:text).join(" ").strip
+      BlockLexer.new(open_tag: inference.open_tag, close_tag: inference.close_tag)
+        .tokenize(content).map(&:text).join(" ").strip
     end
 
     # The A2UI capabilities a client sent in request metadata, for
@@ -90,9 +97,10 @@ module A2ui
     # @return [Array<Hash>, nil] the messages, or nil when there are none
     def payload_in(message, format: nil)
       text = message.respond_to?(:message_text) ? message.message_text : nil
-      return nil unless text.is_a?(String) && text.include?(Constants::OPEN_TAG)
+      parser = (format || default_format).parser
+      return nil unless parser.a2ui?(text)
 
-      messages = (format || default_format).parser
+      messages = parser
         .parse(text, validate: !format.nil?)
         .filter_map(&:messages)
         .flatten(1)

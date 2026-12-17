@@ -17,6 +17,33 @@ RSpec.describe A2ui::Format do
     end
   end
 
+  describe "inference" do
+    # Lines of JSON, one message each, inside <ui> tags: enough to prove the
+    # parser and the prompt go through the format rather than around it.
+    let(:lines) do
+      Class.new(A2ui::InferenceFormats::Json) do
+        def open_tag = "<ui>"
+        def close_tag = "</ui>"
+        def workflow_rules = "Write one message per line inside <ui>."
+        def compile(raw, catalog:) = raw.lines.map { |line| JSON.parse(line) }
+      end.new
+    end
+
+    it "writes JSON unless told otherwise" do
+      expect(format.inference.name).to eq(:json)
+    end
+
+    it "parses and prompts in the format it was given" do
+      format = described_class.new(inference: lines)
+      message = { "version" => "1.0", "deleteSurface" => { "surfaceId" => "s1" } }
+
+      parts = format.parser.parse("Gone. <ui>#{JSON.generate(message)}</ui>")
+
+      expect(parts.map(&:messages).compact).to eq([ [ message ] ])
+      expect(format.prompt(role: "You plan trips.")).to include("Write one message per line inside <ui>.")
+    end
+  end
+
   describe "#catalog_for" do
     it "trims the catalog to the components an agent may use" do
       catalog = format.catalog_for(components: %w[Card Column Text])

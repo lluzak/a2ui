@@ -8,11 +8,14 @@ module A2ui
   # and examples last. Models weight the start and end of a long prompt most
   # heavily, so the role leads and the worked examples close.
   class PromptGenerator
-    def initialize(catalog)
+    # @param catalog [Catalog]
+    # @param inference [#compile] the notation the model is taught
+    def initialize(catalog, inference: InferenceFormats::Json.new)
       @catalog = catalog
+      @inference = inference
     end
 
-    attr_reader :catalog
+    attr_reader :catalog, :inference
 
     # @param role [String] what this agent is for
     # @param workflow [String] extra rules about when and how to render
@@ -31,10 +34,10 @@ module A2ui
       instructions = catalog.instructions
       sections << "## Catalog Rules:\n#{instructions}" unless instructions.empty?
 
-      sections << catalog.render_as_llm_instructions if include_schema
+      sections << inference.catalog_section(catalog) if include_schema
 
       if include_examples
-        examples = catalog.load_examples(validate: validate_examples)
+        examples = inference.examples(catalog, validate: validate_examples)
         sections << "### Examples:\n#{examples}" unless examples.empty?
       end
 
@@ -44,7 +47,7 @@ module A2ui
     private
 
     def workflow_rules(workflow)
-      rules = Constants::DEFAULT_WORKFLOW_RULES.strip
+      rules = inference.workflow_rules.strip
       extra = workflow.to_s.strip
 
       extra.empty? ? rules : "#{rules}\n#{extra}"

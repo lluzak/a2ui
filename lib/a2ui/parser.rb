@@ -5,24 +5,27 @@ require "json"
 module A2ui
   # Turns a model's raw response into validated A2UI messages.
   #
-  # The model is asked to wrap payloads in `<a2ui-json>` tags and to leave
-  # conversation outside them, so parsing is: find the blocks, parse the JSON
-  # inside each, validate it against the catalog.
+  # The model is asked to wrap payloads in its format's tags and to leave
+  # conversation outside them, so parsing is: find the blocks, compile each
+  # with the format, validate the messages against the catalog.
   class Parser
-    attr_reader :catalog
+    attr_reader :catalog, :inference
 
-    def initialize(catalog)
+    # @param catalog [Catalog]
+    # @param inference [#compile] the notation the blocks are written in
+    def initialize(catalog, inference: InferenceFormats::Json.new)
       @catalog = catalog
-      @lexer = BlockLexer.new
+      @inference = inference
+      @lexer = BlockLexer.new(open_tag: inference.open_tag, close_tag: inference.close_tag)
     end
 
     # @param content [String]
     # @param complete [Boolean] require the block to be closed
     # @return [Boolean] whether the content contains an A2UI block
     def a2ui?(content, complete: false)
-      return false unless content.to_s.include?(Constants::OPEN_TAG)
+      return false unless content.to_s.include?(inference.open_tag)
 
-      complete ? content.include?(Constants::CLOSE_TAG) : true
+      complete ? content.include?(inference.close_tag) : true
     end
 
     # Splits a response and compiles every A2UI block in it.
@@ -62,11 +65,11 @@ module A2ui
 
       if blocks.empty?
         raise ParseError,
-          "No A2UI block found: expected #{Constants::OPEN_TAG} ... #{Constants::CLOSE_TAG} in the response."
+          "No A2UI block found: expected #{inference.open_tag} ... #{inference.close_tag} in the response."
       end
 
       blocks.each do |block|
-        raise ParseError, "A2UI block was not closed with #{Constants::CLOSE_TAG}." unless block.final?
+        raise ParseError, "A2UI block was not closed with #{inference.close_tag}." unless block.final?
         raise ParseError, "A2UI block is empty." if block.raw.empty?
       end
 
@@ -77,7 +80,7 @@ module A2ui
     # @param validate [Boolean]
     # @return [Array<Hash>] the messages the block carries
     def compile(raw, validate: true)
-      messages = PayloadFixer.parse(raw)
+      messages = inference.compile(raw, catalog: catalog)
       catalog.validator.validate!(messages) if validate
       messages
     end
@@ -90,7 +93,7 @@ module A2ui
     def decompile(messages)
       payload = messages.is_a?(Array) ? messages : [ messages ]
 
-      "#{Constants::OPEN_TAG}\n#{JSON.pretty_generate(payload)}\n#{Constants::CLOSE_TAG}"
+      "#{inference.open_tag}\n#{inference.decompile(payload)}\n#{inference.close_tag}"
     end
   end
 end

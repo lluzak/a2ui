@@ -9,15 +9,19 @@ module A2ui
   # here, so an application configures A2UI once and passes this object
   # around.
   class Format
-    attr_reader :version, :catalogs, :accepts_inline_catalogs
+    attr_reader :version, :catalogs, :accepts_inline_catalogs, :inference
 
     # @param version [String] protocol version, v1.0 by default
     # @param catalogs [Array<CatalogConfig>, nil] in preference order; the
     #   bundled Basic Catalog is used when none are given
     # @param accepts_inline_catalogs [Boolean] whether a client may extend the
     #   catalog with its own component definitions
-    def initialize(version: Constants::DEFAULT_VERSION, catalogs: nil, accepts_inline_catalogs: false)
+    # @param inference [Symbol, #compile] the notation the model writes
+    # @see InferenceFormats
+    def initialize(version: Constants::DEFAULT_VERSION, catalogs: nil, accepts_inline_catalogs: false,
+      inference: :json)
       @version = Constants.normalize_version(version)
+      @inference = InferenceFormats.for(inference)
       @accepts_inline_catalogs = accepts_inline_catalogs
       configs = Array(catalogs).compact
       configs = [ CatalogConfig.bundled(version: @version) ] if configs.empty?
@@ -62,7 +66,7 @@ module A2ui
         client_capabilities: client_capabilities, components: components, messages: messages
       )
 
-      PromptGenerator.new(catalog).generate(
+      PromptGenerator.new(catalog, inference: inference).generate(
         role: role,
         workflow: workflow,
         ui: ui,
@@ -75,13 +79,13 @@ module A2ui
     # @param catalog [Catalog]
     # @return [Parser]
     def parser(catalog = default_catalog)
-      Parser.new(catalog)
+      Parser.new(catalog, inference: inference)
     end
 
     # @param catalog [Catalog]
     # @return [StreamParser] a fresh parser; one instance tracks one stream
     def stream_parser(catalog = default_catalog, validate: true)
-      StreamParser.new(catalog, validate: validate)
+      inference.stream_parser(catalog, validate: validate)
     end
 
     # @param catalog [Catalog] validates function calls against this catalog

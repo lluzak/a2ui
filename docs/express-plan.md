@@ -71,7 +71,7 @@ Later, when needed:
 
 - [x] 0. Branch from `refresh-specification`, rebased onto `origin/main`
 - [x] 1. Vendor
-- [ ] 2. Separate the format
+- [x] 2. Separate the format
 - [ ] 3. Conformance harness
 - [ ] 4. Parser
 - [ ] 5. Compiler
