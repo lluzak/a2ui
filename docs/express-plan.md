@@ -48,6 +48,8 @@ until step 8.
    - `surface(...)` scopes: `root` means `createSurface` with `$/...` folded
      into `dataModel`; otherwise `updateComponents` plus one `updateDataModel`
      per assignment
+   - upstream's source repairs before parsing: `--` comments, identifiers and
+     paths a model split across lines
    - `Event`, `_template`, `?check`, system functions (`@index`), standalone
      calls as `callRendererFunction` with `call_<n>` ids, `deleteSurface`,
      `catalogId` overrides
@@ -77,7 +79,7 @@ Later, when needed:
 - [x] 2. Separate the format
 - [x] 3. Conformance harness (Direct JSON: 29 pass, 42 in the backlog in
   `spec/conformance_spec.rb`, `wrap` has no runner)
-- [ ] 4. Parser
+- [x] 4. Parser
 - [ ] 5. Compiler
 - [ ] 6. Response parsing
 - [ ] 7. Prompt
