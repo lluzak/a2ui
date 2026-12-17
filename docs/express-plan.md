@@ -1,0 +1,80 @@
+# Express inference format: plan
+
+Working notes for the `express-format` branch. Deleted in the last step; the
+decisions move into commit messages.
+
+## Goal
+
+Let a model answer in A2UI Express, the compact notation upstream's SDKs use by
+default, instead of the JSON we ask for today. Express compiles to ordinary
+v1.0 messages, so validation, the message processor and the HTML renderer stay
+as they are. Upstream measured a median of 297 output tokens for Express against
+807 for JSON.
+
+## Sources
+
+- Express proposal: upstream `specification/proposals/express/a2ui_express.md`
+- Grammar: `specification/inference_formats/express/Express.g4`
+- Conformance suites: `conformance/agent/express/*.yaml`, run against fixtures
+  in `conformance/test_data/`. Where the proposal and the suites disagree (the
+  proposal writes `"v1.0"` and `null` for a skipped argument), the suites win.
+- Harness rules: `conformance/conformance_harness_implementation_guide.md`
+- Reference implementation: `python/a2ui_agent/src/a2ui/inference_formats/express`
+
+## Steps
+
+Each step is one commit, with rubocop and rspec clean. JSON stays the default
+until step 8.
+
+1. **Vendor.** `rake specification:refresh` also takes the grammar, the Express
+   and Direct JSON conformance suites and the fixtures they load, keeping
+   upstream's paths so the suites' relative paths resolve.
+2. **Separate the format.** The JSON specifics (tags, workflow rules, schema
+   section, compile, decompile, stream parser) move behind
+   `InferenceFormats::Json`. `A2ui.format(inference: :json)` picks one.
+   No behaviour change.
+3. **Conformance harness.** One spec that loads a suite, dispatches each case
+   by `action` and maps `expect_error` categories to our error classes. Start
+   by running `direct_json/response_parser.yaml` and `direct_json/compiler.yaml`
+   against the JSON format; record any cases we skip, with the reason.
+4. **Express parser.** Hand-written lexer and recursive-descent parser for the
+   grammar into a small AST. No ANTLR: there is no maintained Ruby runtime.
+5. **Express compiler.** AST to v1.0 messages, driven by
+   `express/compiler.yaml`:
+   - positional arguments map to catalog properties in definition order,
+     resolved through `allOf`/`$ref`; `_` and omitted arguments are left out
+   - variable names become ids, inline components are hoisted as
+     `<parent>_<property>[_<index>]`
+   - `surface(...)` scopes: `root` means `createSurface` with `$/...` folded
+     into `dataModel`; otherwise `updateComponents` plus one `updateDataModel`
+     per assignment
+   - `Event`, `_template`, `?check`, system functions (`@index`), standalone
+     calls as `callRendererFunction` with `call_<n>` ids, `deleteSurface`,
+     `catalogId` overrides
+6. **Response parsing.** `<a2ui>` framing per `express/response_parser.yaml`;
+   `Parser`, `payload_in`, `prose_in` and `surfaces_in` work with either format.
+7. **Prompt.** Signatures and rules from the catalog per
+   `express/prompt_generator.yaml`, using the goldens in `test_data/skills`.
+8. **Switch.** The demo moves to Express, then the gem default; README.
+
+Later, when needed:
+
+- **Streaming** (`express/response_streaming.yaml`): progressive messages
+  while the block is still arriving.
+- **Decompiler** (`express/decompiler.yaml`): only needed to show the model a
+  surface it did not write, or to build Express few-shot examples from JSON.
+- **Per-line repair** with a fast model, from the proposal's error recovery
+  section. The existing "hand the rejected payload back" loop covers it until
+  latency says otherwise.
+
+## Status
+
+- [x] 0. Branch from `refresh-specification`, rebased onto `origin/main`
+- [ ] 1. Vendor
+- [ ] 2. Separate the format
+- [ ] 3. Conformance harness
+- [ ] 4. Parser
+- [ ] 5. Compiler
+- [ ] 6. Response parsing
+- [ ] 7. Prompt
+- [ ] 8. Switch
