@@ -70,7 +70,7 @@ Later, when needed:
 ## Status
 
 - [x] 0. Branch from `refresh-specification`, rebased onto `origin/main`
-- [ ] 1. Vendor
+- [x] 1. Vendor
 - [ ] 2. Separate the format
 - [ ] 3. Conformance harness
 - [ ] 4. Parser

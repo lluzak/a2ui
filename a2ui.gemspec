@@ -15,7 +15,8 @@ Gem::Specification.new do |spec|
   spec.metadata["source_code_uri"] = spec.homepage
 
   spec.files = Dir.chdir(File.expand_path(__dir__)) do
-    Dir["lib/**/*", "data/**/*", "MIT-LICENSE", "README.md"]
+    # The conformance suites are test fixtures, not something a host reads.
+    Dir["lib/**/*", "data/**/*", "MIT-LICENSE", "README.md"] - Dir["data/specification/conformance/**/*"]
   end
   spec.require_paths = [ "lib" ]
 
