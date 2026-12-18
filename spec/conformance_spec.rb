@@ -11,7 +11,8 @@ RSpec.describe "A2UI conformance" do
 
   suites = {
     "direct_json" => %w[agent/direct_json/response_parser.yaml agent/direct_json/compiler.yaml],
-    "express" => %w[agent/express/response_parser.yaml agent/express/compiler.yaml agent/express/decompiler.yaml]
+    "express" => %w[agent/express/response_parser.yaml agent/express/compiler.yaml agent/express/decompiler.yaml
+      agent/express/prompt_generator.yaml]
   }
 
   # Cases we do not meet yet, with the reason. They run as pending, so one
@@ -98,19 +99,36 @@ RSpec.describe "A2UI conformance" do
     "Parser validates a block that only updates a surface as if it created one" => %w[
       test_compile_express_components_without_root_is_update_components
     ],
-    "Express compiles and decompiles v1.0 only" => %w[
+    "Express is v1.0 only" => %w[
       test_compile_express_event_user_message_before_v1_is_a_validation_error
       test_compile_express_index_system_function_before_v1_0_is_a_validation_error
       test_compile_express_unreferenced_variable_holding_a_system_function_before_v1_0_is_a_validation_error
       test_decompile_express_non_identifier_id_before_v1_0_derives_a_variable
+      test_express_snippet_omits_event_user_message_before_v1_0
+      test_express_snippet_omits_system_functions_before_v1_0
     ],
-    "a parser holds one catalog" => %w[
+    "Express works with exactly one catalog" => %w[
       test_compile_express_index_system_function_with_several_catalogs_names_no_catalog
       test_compile_express_surface_targeting_names_a_catalog
       test_decompile_express_custom_metadata_and_catalog_id_properties_beside_mixins
       test_decompile_express_index_system_function_with_several_catalogs
       test_decompile_express_legacy_bare_catalog_id_on_v1_0
       test_decompile_express_two_surfaces_in_two_catalogs
+      test_express_no_active_catalogs_is_an_error
+      test_express_snippet_is_deterministic
+      test_express_snippet_names_both_catalogs_and_their_ids
+      test_express_snippet_names_only_agent_callable_functions_for_standalone_calls
+      test_express_snippet_preserves_supplied_example_order
+      test_express_snippet_renders_multi_catalog_examples
+      test_express_snippet_with_two_catalogs_and_pruning
+    ],
+    "a catalog prunes components, not functions" => %w[
+      test_express_snippet_omits_a_pruned_function
+    ],
+    "the Express rules do not narrow to an allowlist of messages" => %w[
+      test_express_snippet_describes_data_statements_when_only_data_is_allowed
+      test_express_snippet_describes_only_deletion_when_only_deletion_is_allowed
+      test_express_snippet_describes_only_the_allowed_envelopes
     ],
     "compile takes a block's contents; unwrap strips the tags" => %w[
       test_compile_express_sentinel_tags_inside_strings_and_comments_preserved
@@ -127,7 +145,7 @@ RSpec.describe "A2UI conformance" do
   define_method(:conformance_root) { root }
   define_method(:categories) { categories }
 
-  def load_catalog(spec)
+  def load_catalog(spec, examples_glob: nil)
     spec ||= "test_data/catalogs/simplified_catalog_v1_0.json"
     spec = spec["catalog"] if spec.is_a?(Hash) && spec.key?("catalog")
     path = spec.is_a?(String) ? spec : nil
@@ -138,7 +156,8 @@ RSpec.describe "A2UI conformance" do
     document = document.merge("$defs" => unions(document)) unless document["$defs"]
     version = document.fetch("protocolVersion", "1.0")
 
-    A2ui::CatalogConfig.from_schema(name: document["catalogId"], schema: document).build(version: version)
+    A2ui::CatalogConfig.from_schema(name: document["catalogId"], schema: document, examples_glob: examples_glob)
+      .build(version: version)
   end
 
   def unions(document)
@@ -164,6 +183,8 @@ RSpec.describe "A2UI conformance" do
       parser.compile(test["input"])
     when "unwrap"
       serialize_raw(parser.unwrap(test["input"]))
+    when "generate_prompt_snippet"
+      snippet(test)
     when "decompile"
       parser.inference.decompile(test["messages"], catalog: parser.catalog)
     when "has_format_content"
@@ -174,6 +195,19 @@ RSpec.describe "A2UI conformance" do
     else
       skip "No runner for #{test['action'].inspect} yet"
     end
+  end
+
+  # Our prompt is written for one catalog, pruned to the components a case
+  # keeps, with the examples it names.
+  def snippet(test)
+    spec = test.dig("args", "catalogs").first
+    examples = test.dig("args", "examples")
+    catalog = load_catalog(spec, examples_glob: examples && File.join(conformance_root, examples.first))
+    spec.fetch("transformers", []).each do |transformer|
+      catalog = catalog.with_pruning(components: transformer["component_pruning"]) if transformer["component_pruning"]
+    end
+    A2ui::PromptGenerator.new(catalog, inference: A2ui::InferenceFormats.for(:express))
+      .generate(role: "", include_examples: !examples.nil?)
   end
 
   # Upstream gives text and blocks a part each; ours carry a block with the
@@ -222,6 +256,11 @@ RSpec.describe "A2UI conformance" do
                   expect(error_category(error)).to eq(expected["category"])
                   expect(error.message).to match(Regexp.new(expected["message"])) if expected["message"]
                 }
+              elsif test["action"] == "generate_prompt_snippet"
+                written = run_action(test)
+                test.fetch("expect_contains", []).each { |fragment| expect(written).to include(fragment) }
+                test.fetch("expect_absent", []).each { |fragment| expect(written).not_to include(fragment) }
+                expect(run_action(test)).to eq(written) if test["expect_deterministic"]
               elsif test["action"] == "decompile"
                 written = run_action(test)
                 test.fetch("expect_contains", []).each { |fragment| expect(written).to include(fragment) }

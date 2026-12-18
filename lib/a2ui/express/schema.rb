@@ -89,6 +89,10 @@ module A2ui
         function_signature(function_schema(name)).first
       end
 
+      def function_required(name)
+        function_signature(function_schema(name)).last
+      end
+
       def function_parameter_schema(name, parameter)
         args_schemas(function_schema(name)).each do |args|
           found = args["properties"][parameter] if args["properties"].is_a?(Hash)

@@ -32,4 +32,23 @@ RSpec.describe A2ui::InferenceFormats do
       expect(format.catalog_section(catalog)).to include(A2ui::Constants::SCHEMA_BLOCK_START)
     end
   end
+
+  describe described_class::Express do
+    subject(:format) { described_class.new }
+
+    let(:catalog) { A2ui.default_format.default_catalog }
+
+    it "compiles what it decompiles" do
+      messages = [ { "version" => "1.0", "deleteSurface" => { "surfaceId" => "s1" } } ]
+
+      expect(format.compile(format.decompile(messages, catalog: catalog), catalog: catalog)).to eq(messages)
+    end
+
+    it "teaches the catalog as signatures, with its instructions and examples in Express" do
+      prompt = A2ui::PromptGenerator.new(catalog, inference: format).generate(role: "Agent.", include_examples: true)
+
+      expect(prompt).to include("• Card(child (static), weight? (static))", "<a2ui>\nsurface(\"main\")")
+      expect(prompt).not_to include("```json", A2ui::Constants::SCHEMA_BLOCK_START, '"version": "1.0"')
+    end
+  end
 end

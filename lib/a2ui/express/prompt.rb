@@ -1,0 +1,363 @@
+# frozen_string_literal: true
+
+module A2ui
+  module Express
+    # The system prompt text that teaches a model Express for one catalog:
+    # the grammar rules, positional signatures for every component and
+    # function, and the catalog's instructions and examples written as
+    # Express. Ported from upstream's ExpressPromptGenerator.
+    class Prompt
+      # Upstream's v1.0 rules, as its golden
+      # `conformance/test_data/skills/express_base_rules.txt` has them.
+      RULES = <<~'RULES'.chomp.freeze
+      # A2UI Express DSL Output Contract
+
+      You must output the user interface using A2UI Express.
+
+      IMPORTANT: You MUST always surround the entire A2UI Express block with the literal sentinel tags `<a2ui>` and `</a2ui>` (always include both the opening and closing tags; do NOT wrap the tags in backticks or replace the opening tag with a markdown code fence such as ```a2ui).
+
+      The host compiler will compile your A2UI Express output into the correct JSON envelopes automatically.
+
+      ## Grammar Rules
+
+      1. Component constructors can be assigned to variables or nested inline inside parent component arguments:
+         header = ComponentA(prop1="val1")
+         root = ComponentB([header, ComponentC("Click", action=Event("submit"))])
+
+         Keyword arguments (`param=value`) and positional arguments with `_` placeholders are supported.
+
+         Variable names MUST start with a letter or underscore, and only contain letters, digits, and underscores.
+
+      2. The interface tree must have a single entry point assigned to the reserved variable 'root'.
+
+      3. Primitives:
+         - Strings: Quoted with `"` or `"""`. Support for `\n`, `\t`, `\\`, and `\"` escapes.
+           Raw Strings: Prefaced by `r` (e.g., `r"..."` or `r"""..."""`), with no escape processing.
+           For code or long multi-line text, write a raw triple-quoted string inline as the argument. Nothing inside it is escaped, and it must never contain `"""` or end with `"` (use a standard `"""..."""` string with `\"` and `\\` escapes instead):
+           snippet = ComponentA(r"""if (ok) {
+             log("saved\n");
+           }""")
+         - Numbers: write as integers or decimals, e.g., 42
+         - Booleans: write true or false
+         - Null values: write null
+         - Dates & Times: Values for date-time inputs (e.g. in DateTimeInput) must strictly use RFC 3339 format with a timezone offset (e.g. "2026-03-14T00:00:00Z").
+
+      4. Lists: represent as arrays, e.g., [child1, child2].
+
+      5. Maps: represent as key-value blocks, e.g., {title: "Overview", child: contentCol}. Map keys are always literal strings (dynamic variable resolution is not supported for keys).
+
+      6. Data bindings: prefix absolute paths in the data model with '$', e.g., $/user/firstName.
+         Prefix relative list scopes with '$', e.g., $firstName.
+         A lone '$' represents an empty relative path which resolves to the root of the current context (e.g. inside a template, representing the entire item itself).
+
+      7. Logic and validation: prefix client check rules with '?', e.g., ?required or ?regex("^[0-9]{5}$"). To specify a custom error message for validation failures, append it as an extra string argument, e.g. ?regex("^[0-9]{5}$", "Postal code must be 5 digits").
+
+      8. Action events: represent server-side actions using the Event helper, `Event(name, context?, userMessage=...)`:
+         Event("save_deal", {rep: $/form/rep})
+         Event("reply", userMessage="Replying now")
+         Event("save_deal", {rep: $/form/rep}, userMessage=$/form/summary)
+         The context map is optional. Pass `userMessage=` as a keyword argument (a string, `$path` binding, or function call) to set the message shown on the user's behalf when the event fires.
+
+      9. Nested functions: call client functions directly using catalog signatures, for example myFunction("value").
+
+      10. Data model population: Assign a value directly to an absolute data path (e.g. $/path/to/key = "value") to populate or initialize values inside the shared dataModel. The value can be a primitive, array, or map.
+
+      11. Dynamic list templates: If a component expects a template child list, represent it using the _template helper:
+          _template($/path/to/list, itemTemplate)
+          And define the template component variable on another line, utilizing relative path references prefixed with $:
+          itemTemplate = Image($url)
+
+      12. To delete a user interface surface, output the standalone `deleteSurface(surfaceId)` command (no variable assignment):
+          deleteSurface("dashboard-surface-1")
+
+      13. Static properties: Arguments annotated with '(static)' in the signatures below MUST be defined as literal values or arrays inline. You CANNOT use a dynamic data binding path (prefixed by $) for these arguments.
+
+      14. Required actions: Parameters named 'action' (or annotated in component signatures) are strictly required. You must pass a valid Event (e.g. Event("click")) or function call. If no specific action is described in the user request, you must provide a dummy click event like Event("click") instead of passing null or omitting the parameter.
+
+      15. Surface targeting: Output `surface(surfaceId)` to specify or target a user interface surface:
+          surface("dashboard-surface-1")
+          root = ComponentA(...)
+      RULES
+
+      ROOT_EXAMPLE = "root = ComponentA(...)"
+      COMMON_INTRO = "Properties shared across components (listed in component signatures below when supported; component-specific notes override these):"
+
+      # @param catalog [Catalog]
+      def initialize(catalog)
+        raise ValidationError, "Express prompts target v1.0 only, not #{catalog.version}." unless catalog.version == "1.0"
+
+        @catalog = catalog
+        @schema = Schema.new(catalog)
+        @decompiler = Decompiler.new(catalog)
+      end
+
+      # @return [String] the grammar rules and the protocol's system functions
+      def rules
+        text = RULES
+        text = with_rule(text, call_rule(callable_functions), after: 12) if callable_functions.any?
+        root = root_example_component
+        text = text.sub(ROOT_EXAMPLE, "root = #{root}(...)") if root
+        system = system_functions
+        system.empty? ? text : "#{text}\n\n#{system}"
+      end
+
+      # @return [String] the component and function signatures
+      def signatures
+        common, components = component_signatures
+        common_block = common.empty? ? "" : "## Common Component Properties\n\n#{COMMON_INTRO}\n#{common.join("\n")}\n\n"
+
+        "#{common_block}## Positional Component Signatures\n\nUse these exact positional signatures to instantiate " \
+          "components. Do not output property keys:\n#{components}\n\n## Positional Function Signatures\n\nUse these " \
+          "exact positional signatures to instantiate check rules or logic functions:\n" \
+          "#{function_signatures(@schema.functions.keys.sort)}"
+      end
+
+      # @return [String] the catalog's instructions, with any JSON example in
+      #   them written as Express
+      def instructions
+        @catalog.instructions.gsub(/```json\s*\n(.*?)\n```/m) do
+          express = decompile_json(Regexp.last_match(1))
+          express ? "```\n#{express}\n```" : Regexp.last_match(0)
+        end
+      end
+
+      # @param examples [String] examples as Catalog#load_examples renders them
+      # @return [String] the same examples, written as Express
+      def examples(examples)
+        examples.gsub(/---BEGIN ([^\n]+)---\n(.*?)\n---END \1---/m) do
+          label = Regexp.last_match(1)
+          express = decompile_json(Regexp.last_match(2))
+          express ? "---BEGIN #{label}---\n#{express}\n---END #{label}---" : Regexp.last_match(0)
+        end
+      end
+
+      # Functions the agent may call on its own, as a standalone statement.
+      def callable_functions
+        @callable_functions ||= @catalog.catalog_schema.fetch("functions", {}).filter_map do |name, definition|
+          name if Constants::AGENT_CALLERS.include?(definition["allowedCallers"]) && !definition["requiresUserActivation"]
+        end
+      end
+
+      private
+
+      def decompile_json(json)
+        payload = JSON.parse(json.strip)
+        payload = payload["messages"] if payload.is_a?(Hash) && payload.key?("messages")
+        payload = [ payload ] if payload.is_a?(Hash)
+        return unless payload.is_a?(Array) && payload.any? && payload.all?(Hash)
+
+        "<a2ui>\n#{@decompiler.decompile(payload)}\n</a2ui>"
+      rescue JSON::ParserError, Error
+        nil
+      end
+
+      def call_rule(names)
+        "To have the renderer run a function right away, output the call as a standalone command (no variable " \
+          "assignment):\n#{names.first}(...)\nOnly these functions can be called this way: " \
+          "#{names.map { |name| "`#{name}`" }.join(', ')}."
+      end
+
+      # Inserts a rule after the numbered one given and renumbers the rest,
+      # keeping each rule's continuation lines under its first character.
+      def with_rule(text, rule, after:)
+        contract, rules = text.split("## Grammar Rules\n\n", 2)
+        bodies = rules.split(/\n\n(?=\d+\. )/).map do |numbered|
+          prefix = numbered[/\A\d+\. /]
+          numbered.delete_prefix(prefix).gsub(/\n {#{prefix.length}}/, "\n")
+        end
+        bodies.insert(after, rule)
+        numbered = bodies.each_with_index.map do |body, index|
+          prefix = "#{index + 1}. "
+          prefix + body.gsub(/\n(?!\n)/, "\n#{' ' * prefix.length}")
+        end
+        "#{contract}## Grammar Rules\n\n#{numbered.join("\n\n")}"
+      end
+
+      # The first component holding a single child, as a card does, so the
+      # example never names a component the model cannot use.
+      def root_example_component
+        names = @schema.components.keys
+        names.find { |name| @schema.component(name).properties.any? { |p| @schema.property_type(name, p) == "Child" } } || names.first
+      end
+
+      def system_functions
+        names = @schema.system_functions.keys.sort
+        return "" if names.empty?
+
+        "## System Functions\n\nThese functions are defined by the A2UI protocol, not by a catalog. Call them by " \
+          "their `@` name, like any function, and never add a `catalogId` to them:\n#{function_signatures(names)}"
+      end
+
+      def function_signatures(names)
+        names.map do |name|
+          schema = @schema.functions[name] || @schema.system_functions[name]
+          required = @schema.function_required(name)
+          parameters = @schema.function_parameters(name)
+          lines = [ "• #{name}(#{parameters.map { |p| required.include?(p) ? p : "#{p}?" }.join(', ')})" ]
+          lines << "  - Description: #{schema['description'].gsub("\n", "\n    ")}" if schema["description"]
+          parameters.each do |parameter|
+            description = @schema.function_parameter_schema(name, parameter)&.dig("description")
+            lines << "  - #{parameter}: #{description}" if description
+          end
+          lines.join("\n")
+        end.join("\n")
+      end
+
+      # A property note every strict majority of components shares goes in
+      # a common section once, unless a component declares the property
+      # without a note.
+      def component_signatures
+        entries = @schema.components.keys.sort.map { |name| component_entry(name) }
+        undocumented = entries.flat_map { |entry| entry[:undocumented] }
+        counts = entries.flat_map { |entry| entry[:details] }.tally
+        common = counts.select { |(property, _), count| count * 2 > entries.size && !undocumented.include?(property) }
+          .keys.sort.to_h
+        common = {} if entries.size < 2
+
+        signatures = entries.map do |entry|
+          lines = [ "• #{entry[:name]}(#{entry[:arguments].join(', ')})" ]
+          lines << "  - Description: #{entry[:description].gsub("\n", "\n    ")}" if entry[:description]
+          entry[:details].each { |property, detail| lines << detail unless common[property] == detail }
+          lines.join("\n")
+        end
+        [ common.values, signatures.join("\n") ]
+      end
+
+      def component_entry(name)
+        shape = @schema.component(name)
+        details = []
+        undocumented = []
+        arguments = shape.properties.map do |property|
+          schema = @schema.property_schema(name, property)
+          detail = property_detail(property, schema)
+          detail ? details << [ property, detail ] : undocumented << property
+          argument_label(property, shape.required.include?(property), schema)
+        end
+        { name: name, description: @schema.components[name]["description"], arguments: arguments, details: details,
+          undocumented: undocumented }
+      end
+
+      def argument_label(property, required, schema)
+        label = required ? property : "#{property}?"
+        return "#{label} (component ID)" if schema.is_a?(Hash) && schema["$ref"].to_s.include?("ComponentId")
+
+        binding?(schema) ? label : "#{label} (static)"
+      end
+
+      def property_detail(property, schema)
+        return unless schema.is_a?(Hash)
+
+        enum = find_enum(schema, Set.new)
+        parts = [ schema["description"], ("Must be one of: #{enum.map { |v| "'#{v}'" }.join(', ')}" if enum) ].compact
+        detail = "  - #{property}: #{parts.join(' ')}" unless parts.empty?
+        return detail if enum
+
+        kind, keys = structured(schema, Set.new)
+        return detail unless kind
+
+        lines = keys.map { |key, sub| "    * #{key}#{" - #{sub['description']}" if sub.is_a?(Hash) && sub['description']}" }.join("\n")
+        label = kind == :object ? "Map" : "List of maps"
+        detail ? "#{detail}\n    #{label} keys:\n#{lines}" : "  - #{property}: #{label} with keys:\n#{lines}"
+      end
+
+      def find_enum(schema, seen)
+        return unless schema.is_a?(Hash) && seen.add?(schema.object_id)
+        return schema["enum"].map(&:to_s) if schema["enum"].is_a?(Array)
+
+        Schema.subschemas(schema).each do |sub|
+          found = find_enum(sub, seen)
+          return found if found
+        end
+        nil
+      end
+
+      def binding?(schema, seen = Set.new)
+        return false unless schema.is_a?(Hash) && seen.add?(schema.object_id)
+        return true if schema["$ref"].is_a?(String) && schema["$ref"].match?(/DataBinding|Dynamic|ChildList/)
+        return true if binding_shape?(schema)
+
+        Schema.subschemas(schema).any? { |sub| binding?(sub, seen) }
+      end
+
+      def binding_shape?(schema)
+        return false unless [ nil, "object" ].include?(schema["type"])
+
+        keys = schema["properties"].is_a?(Hash) ? schema["properties"].keys.to_set : nil
+        required = schema["required"]
+        return false unless keys && required.is_a?(Array)
+
+        (keys == Set["@path"] && required.include?("@path")) ||
+          (keys == Set["componentId", "path"] && (%w[componentId path] - required).empty?)
+      end
+
+      # Whether a property is a map or a list of maps, and its keys. Protocol
+      # shapes (bindings, calls, actions, common types) are not.
+      def structured(schema, seen)
+        return unless schema.is_a?(Hash) && !seen.include?(schema.object_id) && !envelope?(schema, Set.new)
+
+        if schema["allOf"].is_a?(Array)
+          properties = object_properties(schema, Set.new)
+          return [ :object, properties ] if properties
+        end
+        seen.add(schema.object_id)
+        props = schema["properties"]
+        return [ :object, props ] if [ nil, "object" ].include?(schema["type"]) && props.is_a?(Hash) && props.any?
+        if schema["type"] == "array" && schema["items"].is_a?(Hash) && (items = object_properties(schema["items"], Set.new))
+          return [ :array, items ]
+        end
+
+        Schema.subschemas(schema).each do |sub|
+          found = structured(sub, seen)
+          return found if found
+        end
+        nil
+      ensure
+        seen.delete(schema.object_id) if schema.is_a?(Hash)
+      end
+
+      def object_properties(schema, seen)
+        return unless schema.is_a?(Hash) && seen.add?(schema.object_id)
+        return if envelope?(schema, Set.new)
+
+        if schema["allOf"].is_a?(Array)
+          merged = schema["allOf"].map { |sub| object_properties(sub, seen) || {} }.reduce({}, :merge)
+          merged = merged.merge(schema["properties"]) if schema["properties"].is_a?(Hash)
+          return merged if merged.any?
+        end
+        props = schema["properties"]
+        return props if [ nil, "object" ].include?(schema["type"]) && props.is_a?(Hash) && props.any?
+
+        %w[oneOf anyOf].flat_map { |key| schema[key].is_a?(Array) ? schema[key] : [] }.each do |sub|
+          found = object_properties(sub, seen)
+          return found if found
+        end
+        nil
+      ensure
+        seen.delete(schema.object_id) if schema.is_a?(Hash)
+      end
+
+      def envelope?(schema, seen)
+        return false unless schema.is_a?(Hash)
+        return true if Schema.common_def_name(schema["$ref"])
+        return false unless seen.add?(schema.object_id)
+        return true if schema["allOf"].is_a?(Array) && schema["allOf"].any? { |sub| envelope?(sub, seen) }
+
+        wire_properties?(schema)
+      end
+
+      def wire_properties?(schema)
+        props = schema["properties"]
+        required = schema["required"]
+        return false unless props.is_a?(Hash) && required.is_a?(Array)
+
+        keys = props.keys
+        return true if binding_shape?(schema)
+        return true if keys.include?("@call") && required.include?("@call")
+
+        [ [ "event" ], [ "functionCall" ] ].include?(keys) && required.include?(keys.first) &&
+          props[keys.first].is_a?(Hash) && (props[keys.first].key?("$ref") || props[keys.first]["type"] == "object" ||
+            props[keys.first]["properties"].is_a?(Hash) || Schema::COMBINATORS.any? { |k| props[keys.first].key?(k) })
+      end
+    end
+  end
+end

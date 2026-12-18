@@ -31,7 +31,7 @@ module A2ui
       sections << "## Workflow Description:\n#{workflow_rules(workflow)}"
       sections << "## UI Description:\n#{ui.strip}" unless ui.to_s.strip.empty?
 
-      instructions = catalog.instructions
+      instructions = inference.catalog_instructions(catalog)
       sections << "## Catalog Rules:\n#{instructions}" unless instructions.empty?
 
       sections << inference.catalog_section(catalog) if include_schema
@@ -47,7 +47,7 @@ module A2ui
     private
 
     def workflow_rules(workflow)
-      rules = inference.workflow_rules.strip
+      rules = inference.workflow_rules(catalog).strip
       extra = workflow.to_s.strip
 
       extra.empty? ? rules : "#{rules}\n#{extra}"

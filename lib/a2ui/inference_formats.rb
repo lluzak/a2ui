@@ -23,9 +23,16 @@ module A2ui
         Constants::CLOSE_TAG
       end
 
+      # @param catalog [Catalog]
       # @return [String] how the model is told to deliver a payload
-      def workflow_rules
+      def workflow_rules(_catalog)
         Constants::DEFAULT_WORKFLOW_RULES
+      end
+
+      # @param catalog [Catalog]
+      # @return [String] the catalog's own guidance
+      def catalog_instructions(catalog)
+        catalog.instructions
       end
 
       # @param catalog [Catalog]
@@ -87,6 +94,26 @@ module A2ui
         }mx
       end
 
+      # @return [String] the grammar rules and the protocol's system functions
+      def workflow_rules(catalog)
+        prompt(catalog).rules
+      end
+
+      # @return [String] the catalog's guidance, its JSON examples as Express
+      def catalog_instructions(catalog)
+        prompt(catalog).instructions
+      end
+
+      # @return [String] positional signatures for the catalog's members
+      def catalog_section(catalog)
+        prompt(catalog).signatures
+      end
+
+      # @return [String] the catalog's examples, written as Express
+      def examples(catalog, validate: false)
+        prompt(catalog).examples(catalog.load_examples(validate: validate))
+      end
+
       # @param raw [String] the contents of one block
       # @param catalog [Catalog]
       # @return [Array<Hash>]
@@ -99,6 +126,12 @@ module A2ui
       # @return [String]
       def decompile(messages, catalog:)
         A2ui::Express::Decompiler.new(catalog).decompile(messages)
+      end
+
+      private
+
+      def prompt(catalog)
+        A2ui::Express::Prompt.new(catalog)
       end
     end
 

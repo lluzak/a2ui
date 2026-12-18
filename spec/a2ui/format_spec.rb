@@ -24,7 +24,7 @@ RSpec.describe A2ui::Format do
       Class.new(A2ui::InferenceFormats::Json) do
         def open_tag = "<ui>"
         def close_tag = "</ui>"
-        def workflow_rules = "Write one message per line inside <ui>."
+        def workflow_rules(_catalog) = "Write one message per line inside <ui>."
         def compile(raw, catalog:) = raw.lines.map { |line| JSON.parse(line) }
       end.new
     end

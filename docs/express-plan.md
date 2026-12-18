@@ -72,6 +72,10 @@ Later, when needed:
 - **Update-only blocks**: `Parser#compile` checks a block with no
   `createSurface` for a root, so a follow-up `updateComponents` is rejected.
   Upstream assumes the surface exists. Affects JSON too.
+- **Newer rules upstream**: upstream's rules now let the model answer in
+  plain text when no UI is needed, and teach `update=true` and `_` for skipped
+  arguments. They arrive with the next `rake specification:refresh`, along with
+  their goldens.
 - **Per-line repair** with a fast model, from the proposal's error recovery
   section. The existing "hand the rejected payload back" loop covers it until
   latency says otherwise.
@@ -91,5 +95,7 @@ Later, when needed:
   comments)
 - [x] 7. Decompiler (`express/decompiler.yaml`: 47 pass, 5 in the backlog:
   several catalogs, v0.9; all 43 basic catalog examples round-trip)
-- [ ] 8. Prompt
+- [x] 8. Prompt (both goldens match exactly; `express/prompt_generator.yaml`:
+  14 pass, 13 in the backlog: several catalogs, v0.9, message allowlists,
+  function pruning. With examples, 62k characters against 204k for JSON)
 - [ ] 9. Switch
