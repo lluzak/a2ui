@@ -90,7 +90,7 @@ module A2ui
           | (?<![\p{XID_Continue}])[rR]"[^\r\n"]*"?
           | "(?:\\.|[^"\\])*(?:"|\z)
           | /\*(?:.*?\*/|.*\z)
-          | (?://|\#)(?:(?!</a2ui\s*>)[^\r\n])*
+          | (?://|--|\#)(?:(?!</a2ui\s*>)[^\r\n])*
         }mx
       end
 
@@ -126,6 +126,11 @@ module A2ui
       # @return [String]
       def decompile(messages, catalog:)
         A2ui::Express::Decompiler.new(catalog).decompile(messages)
+      end
+
+      # @return [A2ui::Express::StreamParser]
+      def stream_parser(catalog, validate: true)
+        A2ui::Express::StreamParser.new(catalog, validate: validate)
       end
 
       private

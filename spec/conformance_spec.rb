@@ -12,7 +12,7 @@ RSpec.describe "A2UI conformance" do
   suites = {
     "direct_json" => %w[agent/direct_json/response_parser.yaml agent/direct_json/compiler.yaml],
     "express" => %w[agent/express/response_parser.yaml agent/express/compiler.yaml agent/express/decompiler.yaml
-      agent/express/prompt_generator.yaml]
+      agent/express/prompt_generator.yaml agent/express/response_streaming.yaml]
   }
 
   # Cases we do not meet yet, with the reason. They run as pending, so one
@@ -194,6 +194,51 @@ RSpec.describe "A2UI conformance" do
     end
   end
 
+  def stream_parts(parts)
+    parts.map do |part|
+      next { "error" => { "category" => error_category(part.error) } } if part.error
+      next { "a2ui" => part.messages } if part.messages
+
+      { "text" => part.text }
+    end
+  end
+
+  # Feeds each step's chunk and checks what it returned, then closes.
+  def run_stream(test)
+    args = test["args"]
+    parser = parser_for(test)
+    stream = A2ui::Express::StreamParser.new(parser.catalog, progressive_keys: args.fetch("progressive_keys", [ "text" ]),
+      after_rejected_block: args["after_rejected_block"] == "continue" ? :continue : :end)
+    streamed = []
+    test["steps"].each do |step|
+      if (expected = step["expect_error"])
+        expect { stream.process_chunk(step["input"]) }.to raise_error(A2ui::Error) { |error|
+          expect(error_category(error)).to eq(expected["category"])
+          expect(stream_parts(error.partial_results)).to eq(step["expect_partial_results"]) if step["expect_partial_results"]
+        }
+        expect(stream.in_block?).to eq(step["expect_in_block"]) if step.key?("expect_in_block")
+        return
+      end
+
+      parts = stream.process_chunk(step["input"])
+      streamed.concat(parts)
+      expect(stream_parts(parts)).to eq(step["expect"])
+      expect(stream.in_block?).to eq(step["expect_in_block"]) if step.key?("expect_in_block")
+    end
+
+    if (expected = test["expect_error"])
+      expect { stream.finish }.to raise_error(A2ui::Error) { |error| expect(error_category(error)).to eq(expected["category"]) }
+      return
+    end
+    closing = stream.finish
+    expect(stream_parts(closing)).to eq(test["expect_close"]) if test.key?("expect_close")
+    return unless test["expect_matches_single_shot"]
+
+    whole = parser.parse(test["steps"].map { |step| step["input"] }.join)
+    expect(stream_parts(streamed + closing).filter_map { |part| part["a2ui"] }.flatten(1))
+      .to eq(whole.filter_map(&:messages).flatten(1))
+  end
+
   # Our prompt is written for one catalog, pruned to the components a case
   # keeps, with the examples it names.
   def snippet(test)
@@ -248,7 +293,9 @@ RSpec.describe "A2UI conformance" do
             it test["name"] do
               pending backlog[test["name"]] if backlog.key?(test["name"])
 
-              if (expected = test["expect_error"])
+              if test["action"] == "parse_chunk"
+                run_stream(test)
+              elsif (expected = test["expect_error"])
                 expect { run_action(test) }.to raise_error(A2ui::Error) { |error|
                   expect(error_category(error)).to eq(expected["category"])
                   expect(error.message).to match(Regexp.new(expected["message"])) if expected["message"]

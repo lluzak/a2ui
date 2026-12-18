@@ -17,6 +17,18 @@ module A2ui
       DeleteSurface = Struct.new(:surface_id)
       StandaloneCall = Struct.new(:node, :scope)
 
+      # A scope's components and data, compiled. A stream parser compares
+      # these across chunks; #compile turns them into messages.
+      CompiledScope = Struct.new(:surface_id, :update, :send_data_model, :extensions, :components, :data) do
+        def creates?
+          !update && components.any? { |component| component["id"] == "root" }
+        end
+      end
+      CompiledCall = Struct.new(:message)
+
+      # A variable no statement assigns yet. Streaming holds what names one.
+      class UndefinedVariable < ValidationError; end
+
       # @param catalog [Catalog]
       def initialize(catalog)
         @catalog = catalog
@@ -29,10 +41,22 @@ module A2ui
       # @raise [ParseError] when the block cannot be read
       # @raise [ValidationError] when it names what the catalog does not admit
       def compile(source, surface_id: DEFAULT_SURFACE_ID)
+        compiled = units(source, surface_id: surface_id)
+        raise ParseError, "Root target 'root' is not defined." if compiled.empty?
+
+        compiled.flat_map { |unit| messages_for(unit) }
+      end
+
+      # @param partial [Boolean] the source is the statements of a block
+      #   still arriving: a component, data value or call naming a variable
+      #   not assigned yet is left out rather than rejected
+      # @return [Array<CompiledScope, DeleteSurface, CompiledCall, nil>]
+      def units(source, surface_id: DEFAULT_SURFACE_ID, partial: false)
         unless @catalog.version == VERSION
           raise ValidationError, "Express compiles to A2UI #{VERSION}; the catalog targets #{@catalog.version}."
         end
 
+        @partial = partial
         @hoisted = []
         @inline_counter = 0
         @call_counter = 0
@@ -40,15 +64,23 @@ module A2ui
         @used_ids = Set.new
         @active_value_path = nil
 
-        units = build_units(Parser.parse(SourceRepair.call(source)), surface_id)
-        raise ParseError, "Root target 'root' is not defined." if units.empty?
-
-        units.flat_map do |unit|
+        # A call still waiting on a variable keeps its place as nil.
+        build_units(Parser.parse(SourceRepair.call(source)), surface_id).map do |unit|
           case unit
-          when DeleteSurface then [ message("deleteSurface", { "surfaceId" => unit.surface_id }) ]
-          when StandaloneCall then [ compile_standalone_call(unit) ]
+          when DeleteSurface then unit
+          when StandaloneCall then holding { CompiledCall.new(compile_standalone_call(unit)) }
           else compile_scope(unit)
           end
+        end
+      end
+
+      # @param unit [CompiledScope, DeleteSurface, CompiledCall]
+      # @return [Array<Hash>]
+      def messages_for(unit)
+        case unit
+        when DeleteSurface then [ message("deleteSurface", { "surfaceId" => unit.surface_id }) ]
+        when CompiledCall then [ unit.message ]
+        else unit.creates? ? create_messages(unit) : update_messages(unit)
         end
       end
 
@@ -56,6 +88,16 @@ module A2ui
 
       def message(type, body)
         { "version" => VERSION, type => body }
+      end
+
+      # Runs the block, or while streaming returns nil when it names a
+      # variable not assigned yet.
+      def holding
+        yield
+      rescue UndefinedVariable
+        raise unless @partial
+
+        nil
       end
 
       def build_units(statements, surface_id)
@@ -127,40 +169,41 @@ module A2ui
 
       def compile_scope(scope)
         components = compile_components(scope)
-        return update_scope(scope, components) if scope.update || components.none? { |c| c["id"] == "root" }
-
-        data_model = {}
-        scope.data.each { |path, value| set_path(data_model, path, compile_value(value, scope.symbols)) }
-
-        create = { "surfaceId" => scope.surface_id, "catalogId" => @schema.catalog_id }
-        create["sendDataModel"] = scope.send_data_model unless scope.send_data_model.nil?
-        if scope.extensions
-          create["metadata"] = { "extensions" => compile_extensions(scope.extensions, scope.symbols, "surface()") }
+        data = scope.data.filter_map do |path, value|
+          compiled = holding { [ compile_value(value, scope.symbols) ] }
+          [ "/#{strip_path(path)}", compiled.first ] if compiled
         end
-        create["components"] = components
+        extensions = scope.extensions && compile_extensions(scope.extensions, scope.symbols, "surface()")
+        CompiledScope.new(scope.surface_id, scope.update, scope.send_data_model, extensions, components, data)
+      end
+
+      def create_messages(unit)
+        data_model = {}
+        unit.data.each { |pointer, value| set_path(data_model, pointer, value) }
+
+        create = { "surfaceId" => unit.surface_id, "catalogId" => @schema.catalog_id }
+        create["sendDataModel"] = unit.send_data_model unless unit.send_data_model.nil?
+        create["metadata"] = { "extensions" => unit.extensions } if unit.extensions
+        create["components"] = unit.components
         create["dataModel"] = data_model unless data_model.empty?
         [ message("createSurface", create) ]
       end
 
       # Components without a root update a surface the renderer already shows.
-      def update_scope(scope, components)
-        if scope.extensions
+      def update_messages(unit)
+        if unit.extensions
           raise ValidationError, "surface() extensions require a surface-creating scope with a root component."
         end
 
-        updates = scope.data.map do |path, value|
-          pointer = "/#{strip_path(path)}"
-          compiled = compile_value(value, scope.symbols)
-          if pointer == "/" && !compiled.is_a?(Hash)
-            raise ValidationError, "Cannot assign a non-map value to the root data path '$/'."
-          end
+        updates = unit.data.map do |pointer, value|
+          raise ValidationError, "Cannot assign a non-map value to the root data path '$/'." if pointer == "/" && !value.is_a?(Hash)
 
-          message("updateDataModel", { "surfaceId" => scope.surface_id, "path" => pointer, "value" => compiled })
+          message("updateDataModel", { "surfaceId" => unit.surface_id, "path" => pointer, "value" => value })
         end
-        return updates if components.empty? && updates.any?
-        raise ParseError, "Root target 'root' is not defined." if components.empty?
+        return updates if unit.components.empty? && updates.any?
+        raise ParseError, "Root target 'root' is not defined." if unit.components.empty?
 
-        [ message("updateComponents", { "surfaceId" => scope.surface_id, "components" => components }), *updates ]
+        [ message("updateComponents", { "surfaceId" => unit.surface_id, "components" => unit.components }), *updates ]
       end
 
       def compile_components(scope)
@@ -173,12 +216,10 @@ module A2ui
         end
 
         scope.symbols.flat_map do |name, node|
-          compiled = compile_component(name, node, scope.symbols)
-          next [] unless compiled
-
+          compiled = holding { compile_component(name, node, scope.symbols) }
           hoisted = @hoisted
           @hoisted = []
-          [ compiled, *hoisted ]
+          compiled ? [ compiled, *hoisted ] : []
         end
       end
 
@@ -629,7 +670,7 @@ module A2ui
       def compile_variable(variable, symbols, action:, component_ref:, list_refs:, slot:)
         name = variable.name
         unless symbols.key?(name)
-          raise ValidationError, "Variable '#{name}' is not assigned in surface." unless component_ref
+          raise UndefinedVariable, "Variable '#{name}' is not assigned in surface." unless component_ref
 
           return name
         end
@@ -760,7 +801,7 @@ module A2ui
       def resolve_variable(node, symbols, seen)
         while node.is_a?(Variable)
           raise ValidationError, "Variable '#{node.name}' refers to itself." unless seen.add?(node.name)
-          raise ValidationError, "Undefined variable '#{node.name}' in #{VERSION} expression." unless symbols.key?(node.name)
+          raise UndefinedVariable, "Undefined variable '#{node.name}' in #{VERSION} expression." unless symbols.key?(node.name)
 
           node = symbols[node.name]
         end

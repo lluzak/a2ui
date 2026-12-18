@@ -35,8 +35,9 @@ the same v1.0 messages, so validation and rendering are unchanged. Upstream
 measured roughly a third of the output tokens. The prompt is smaller too: the
 catalog appears as positional signatures, and its examples are written in Express.
 Pass the format to `A2ui.prose_in` and `A2ui.payload_in` so they look for
-Express tags. Express works with one catalog at a time and has no stream parser
-yet. The demo uses it.
+Express tags. `Format#stream_parser` sends a surface as soon as its root
+arrives, then each statement as it completes. Express works with one catalog at
+a time. The demo uses it.
 
 ## The renderer half
 

@@ -64,14 +64,9 @@ until step 9.
 
 Later, when needed:
 
-- **Streaming** (`express/response_streaming.yaml`): progressive messages
-  while the block is still arriving.
 - **Direct JSON backlog**: the 42 cases listed in `spec/conformance_spec.rb`
   (no-block replies, missing opening tag recovery, PayloadFixer repairs,
   callRendererFunction checks).
-- **Update-only blocks**: `Parser#compile` checks a block with no
-  `createSurface` for a root, so a follow-up `updateComponents` is rejected.
-  Upstream assumes the surface exists. Affects JSON too.
 - **Newer rules upstream**: upstream's rules now let the model answer in
   plain text when no UI is needed, and teach `update=true` and `_` for skipped
   arguments. They arrive with the next `rake specification:refresh`, along with
@@ -98,5 +93,8 @@ Later, when needed:
 - [x] 8. Prompt (both goldens match exactly; `express/prompt_generator.yaml`:
   14 pass, 13 in the backlog: several catalogs, v0.9, message allowlists,
   function pruning. With examples, 62k characters against 204k for JSON)
-- [ ] 9. Switch: the demo and README are done. The gem default stays JSON
-  until Express can stream: `Format#stream_parser` has nothing to return for it
+- [x] 9. Switch: the demo and README use Express; the gem default stays JSON,
+  by decision
+- [x] 10. Streaming (`express/response_streaming.yaml`: all 47 pass). Each
+  chunk recompiles the complete statements and sends what changed, rather
+  than porting upstream's scope session and renderer state
