@@ -81,7 +81,12 @@ module A2ui
     # @return [Array<Hash>] the messages the block carries
     def compile(raw, validate: true)
       messages = inference.compile(raw, catalog: catalog)
-      catalog.validator.validate!(messages) if validate
+      return messages unless validate
+
+      # A block that creates no surface updates one the renderer already
+      # holds, so its root and the ids it points at may be there already.
+      updating = messages.none? { |message| message.key?("createSurface") }
+      catalog.validator.validate!(messages, allow_dangling_references: updating, allow_missing_root: updating)
       messages
     end
 

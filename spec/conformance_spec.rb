@@ -96,9 +96,6 @@ RSpec.describe "A2UI conformance" do
     "the validator does not reject a binding inside a static object" => %w[
       test_compile_express_map_with_call_like_keys_still_rejects_bindings
     ],
-    "Parser validates a block that only updates a surface as if it created one" => %w[
-      test_compile_express_components_without_root_is_update_components
-    ],
     "Express is v1.0 only" => %w[
       test_compile_express_event_user_message_before_v1_is_a_validation_error
       test_compile_express_index_system_function_before_v1_0_is_a_validation_error
