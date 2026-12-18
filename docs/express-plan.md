@@ -24,7 +24,7 @@ as they are. Upstream measured a median of 297 output tokens for Express against
 ## Steps
 
 Each step is one commit, with rubocop and rspec clean. JSON stays the default
-until step 8.
+until step 9.
 
 1. **Vendor.** `rake specification:refresh` also takes the grammar, the Express
    and Direct JSON conformance suites and the fixtures they load, keeping
@@ -55,16 +55,17 @@ until step 8.
      `catalogId` overrides
 6. **Response parsing.** `<a2ui>` framing per `express/response_parser.yaml`;
    `Parser`, `payload_in`, `prose_in` and `surfaces_in` work with either format.
-7. **Prompt.** Signatures and rules from the catalog per
+7. **Decompiler.** Messages to Express per `express/decompiler.yaml`: the
+   catalog's instructions and examples are JSON and must reach the model as
+   Express.
+8. **Prompt.** Signatures and rules from the catalog per
    `express/prompt_generator.yaml`, using the goldens in `test_data/skills`.
-8. **Switch.** The demo moves to Express, then the gem default; README.
+9. **Switch.** The demo moves to Express, then the gem default; README.
 
 Later, when needed:
 
 - **Streaming** (`express/response_streaming.yaml`): progressive messages
   while the block is still arriving.
-- **Decompiler** (`express/decompiler.yaml`): only needed to show the model a
-  surface it did not write, or to build Express few-shot examples from JSON.
 - **Direct JSON backlog**: the 42 cases listed in `spec/conformance_spec.rb`
   (no-block replies, missing opening tag recovery, PayloadFixer repairs,
   callRendererFunction checks).
@@ -88,5 +89,7 @@ Later, when needed:
 - [x] 6. Response parsing (`express/response_parser.yaml`: 17 pass, 17 in the
   backlog under the Direct JSON reasons, 5 `wrap`; the lexer skips strings and
   comments)
-- [ ] 7. Prompt
-- [ ] 8. Switch
+- [x] 7. Decompiler (`express/decompiler.yaml`: 47 pass, 5 in the backlog:
+  several catalogs, v0.9; all 43 basic catalog examples round-trip)
+- [ ] 8. Prompt
+- [ ] 9. Switch

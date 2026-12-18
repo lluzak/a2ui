@@ -49,7 +49,7 @@ module A2ui
 
       # @param messages [Array<Hash>]
       # @return [String] the contents of a block that compiles to them
-      def decompile(messages)
+      def decompile(messages, catalog: nil)
         JSON.pretty_generate(messages)
       end
 
@@ -92,6 +92,13 @@ module A2ui
       # @return [Array<Hash>]
       def compile(raw, catalog:)
         A2ui::Express::Compiler.new(catalog).compile(raw)
+      end
+
+      # @param messages [Array<Hash>]
+      # @param catalog [Catalog]
+      # @return [String]
+      def decompile(messages, catalog:)
+        A2ui::Express::Decompiler.new(catalog).decompile(messages)
       end
     end
 

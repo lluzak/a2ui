@@ -93,7 +93,7 @@ module A2ui
     def decompile(messages)
       payload = messages.is_a?(Array) ? messages : [ messages ]
 
-      "#{inference.open_tag}\n#{inference.decompile(payload)}\n#{inference.close_tag}"
+      "#{inference.open_tag}\n#{inference.decompile(payload, catalog: catalog)}\n#{inference.close_tag}"
     end
   end
 end

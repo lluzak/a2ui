@@ -11,7 +11,7 @@ RSpec.describe "A2UI conformance" do
 
   suites = {
     "direct_json" => %w[agent/direct_json/response_parser.yaml agent/direct_json/compiler.yaml],
-    "express" => %w[agent/express/response_parser.yaml agent/express/compiler.yaml]
+    "express" => %w[agent/express/response_parser.yaml agent/express/compiler.yaml agent/express/decompiler.yaml]
   }
 
   # Cases we do not meet yet, with the reason. They run as pending, so one
@@ -98,14 +98,19 @@ RSpec.describe "A2UI conformance" do
     "Parser validates a block that only updates a surface as if it created one" => %w[
       test_compile_express_components_without_root_is_update_components
     ],
-    "Express compiles to v1.0 only" => %w[
+    "Express compiles and decompiles v1.0 only" => %w[
       test_compile_express_event_user_message_before_v1_is_a_validation_error
       test_compile_express_index_system_function_before_v1_0_is_a_validation_error
       test_compile_express_unreferenced_variable_holding_a_system_function_before_v1_0_is_a_validation_error
+      test_decompile_express_non_identifier_id_before_v1_0_derives_a_variable
     ],
     "a parser holds one catalog" => %w[
       test_compile_express_index_system_function_with_several_catalogs_names_no_catalog
       test_compile_express_surface_targeting_names_a_catalog
+      test_decompile_express_custom_metadata_and_catalog_id_properties_beside_mixins
+      test_decompile_express_index_system_function_with_several_catalogs
+      test_decompile_express_legacy_bare_catalog_id_on_v1_0
+      test_decompile_express_two_surfaces_in_two_catalogs
     ],
     "compile takes a block's contents; unwrap strips the tags" => %w[
       test_compile_express_sentinel_tags_inside_strings_and_comments_preserved
@@ -159,6 +164,8 @@ RSpec.describe "A2UI conformance" do
       parser.compile(test["input"])
     when "unwrap"
       serialize_raw(parser.unwrap(test["input"]))
+    when "decompile"
+      parser.inference.decompile(test["messages"], catalog: parser.catalog)
     when "has_format_content"
       parser.a2ui?(test["input"], complete: args.fetch("complete", false))
     when "parse_response"
@@ -215,6 +222,13 @@ RSpec.describe "A2UI conformance" do
                   expect(error_category(error)).to eq(expected["category"])
                   expect(error.message).to match(Regexp.new(expected["message"])) if expected["message"]
                 }
+              elsif test["action"] == "decompile"
+                written = run_action(test)
+                test.fetch("expect_contains", []).each { |fragment| expect(written).to include(fragment) }
+                test.fetch("expect_absent", []).each { |fragment| expect(written).not_to include(fragment) }
+                recompiled = parser_for(test).inference.compile(written, catalog: parser_for(test).catalog)
+                expect(recompiled).to eq(test["messages"]) if test["expect_round_trip"]
+                expect(recompiled).to eq(test["expect_recompiled"]) if test["expect_recompiled"]
               else
                 actual = run_action(test)
                 # Present but not compared: the wording is the implementation's.
