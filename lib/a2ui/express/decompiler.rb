@@ -64,12 +64,35 @@ module A2ui
             elsif operation == "updateDataModel" && [ nil, "", "/" ].include?(body["path"]) && body["value"].is_a?(Hash)
               create["dataModel"] = body["value"]
               next
+            elsif operation == "updateDataModel" && !create.key?("components") && (data = fold(create["dataModel"], body))
+              create["dataModel"] = data
+              next
             end
           end
           open.delete(id)
           result << message
         end
         result
+      end
+
+      # A value written at a path before the surface has components is part of
+      # its initial data. Returns nil when the path runs through a non-map.
+      def fold(data, body)
+        keys = body["path"].to_s.delete_prefix("/").split("/").map { |key| key.gsub("~1", "/").gsub("~0", "~") }
+        return if keys.empty? || !body.key?("value")
+
+        root = JSON.parse(JSON.generate(data || {}))
+        *parents, leaf = keys
+        node = parents.reduce(root) do |current, key|
+          return unless current.is_a?(Hash)
+
+          current[key] = {} unless current.key?(key)
+          current[key]
+        end
+        return unless node.is_a?(Hash)
+
+        node[leaf] = body["value"]
+        root
       end
 
       def decompile_surface(message, first:)

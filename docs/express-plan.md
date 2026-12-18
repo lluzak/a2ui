@@ -98,4 +98,5 @@ Later, when needed:
 - [x] 8. Prompt (both goldens match exactly; `express/prompt_generator.yaml`:
   14 pass, 13 in the backlog: several catalogs, v0.9, message allowlists,
   function pruning. With examples, 62k characters against 204k for JSON)
-- [ ] 9. Switch
+- [ ] 9. Switch: the demo and README are done. The gem default stays JSON
+  until Express can stream: `Format#stream_parser` has nothing to return for it

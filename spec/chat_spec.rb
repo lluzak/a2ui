@@ -134,7 +134,7 @@ RSpec.describe "the live chat demo" do
   end
 
   def wrap(messages)
-    "Here you go. #{A2ui::Constants::OPEN_TAG}#{JSON.generate(messages)}#{A2ui::Constants::CLOSE_TAG}"
+    "Here you go. #{DemoCatalog::FORMAT.parser.decompile(messages)}"
   end
 
   it "disables a surface while the agent is working" do

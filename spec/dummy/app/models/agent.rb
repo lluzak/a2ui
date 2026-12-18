@@ -68,7 +68,6 @@ class Agent
     messages = messages.reject { |message| message.key?("createSurface") } unless @drawn.nil?
     @drawn = true
 
-    "Here is what I found. " \
-      "#{A2ui::Constants::OPEN_TAG}#{JSON.generate(messages)}#{A2ui::Constants::CLOSE_TAG}"
+    "Here is what I found. #{DemoCatalog::FORMAT.parser.decompile(messages)}"
   end
 end

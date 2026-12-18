@@ -53,12 +53,17 @@ class Conversation
   #
   # @param event [#message_text]
   def absorb(event)
-    turn = Turn.new("agent", A2ui.prose_in(event.message_text), Time.current, [])
+    text = event.message_text
+    turn = Turn.new("agent", A2ui.prose_in(text, format: @format), Time.current, [])
     turns << turn
-    # No format here on purpose: payload_in swallows a validation failure and
-    # returns nil, and a rejected payload is exactly what we want to hear about.
-    payload = A2ui.payload_in(event)
-    return if payload.nil?
+    # Not payload_in, which returns nil for a payload that fails to compile:
+    # a rejected payload is exactly what we want to hear about. The processor
+    # validates what this lets through.
+    parser = @format.parser
+    return unless parser.a2ui?(text)
+
+    payload = parser.parse(text, validate: false).filter_map(&:messages).flatten(1)
+    return if payload.empty?
 
     @drawing = payload
     @processor.process(payload)

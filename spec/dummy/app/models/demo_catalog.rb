@@ -25,5 +25,5 @@ module DemoCatalog
     A2ui::CatalogConfig.from_schema(name: "basic", schema: schema, examples_glob: basic.examples_glob)
   end
 
-  FORMAT = A2ui.format(catalogs: [ config ])
+  FORMAT = A2ui.format(catalogs: [ config ], inference: :express)
 end

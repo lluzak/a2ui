@@ -23,6 +23,21 @@ prose    = A2ui.prose_in(reply.message_text)
 `A2ui::ClientEvent.validation_failed` turns that into the protocol error an agent
 can correct.
 
+### A2UI Express (v1.0)
+
+```ruby
+format = A2ui.format(inference: :express)
+```
+
+The model writes [A2UI Express](https://a2ui.org/concepts/inference-formats/)
+inside `<a2ui>` tags instead of JSON inside `<a2ui-json>` tags. It compiles to
+the same v1.0 messages, so validation and rendering are unchanged. Upstream
+measured roughly a third of the output tokens. The prompt is smaller too: the
+catalog appears as positional signatures, and its examples are written in Express.
+Pass the format to `A2ui.prose_in` and `A2ui.payload_in` so they look for
+Express tags. Express works with one catalog at a time and has no stream parser
+yet. The demo uses it.
+
 ## The renderer half
 
 ```ruby

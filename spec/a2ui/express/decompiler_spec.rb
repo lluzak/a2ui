@@ -32,4 +32,16 @@ RSpec.describe A2ui::Express::Decompiler do
 
     expect(decompiler.decompile([ data ])).to eq(%(surface("s")\n$/n = [1500.0, 1e-7, 2]))
   end
+
+  it "folds a value written before the components into the surface's initial data" do
+    messages = [
+      { "version" => "1.0", "createSurface" => { "surfaceId" => "s", "catalogId" => catalog.catalog_id } },
+      { "version" => "1.0", "updateDataModel" => { "surfaceId" => "s", "path" => "/form/time", "value" => "18:00" } },
+      { "version" => "1.0", "updateComponents" => { "surfaceId" => "s", "components" => [
+        { "id" => "root", "component" => "Text", "text" => { "@path" => "/form/time" } }
+      ] } }
+    ]
+
+    expect(decompiler.decompile(messages)).to eq(%(surface("s")\n$/form/time = "18:00"\nroot = Text($/form/time)))
+  end
 end
