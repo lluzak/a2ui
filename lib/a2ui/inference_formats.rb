@@ -74,6 +74,19 @@ module A2ui
         "</a2ui>"
       end
 
+      # Spans of a block in which a close tag does not end it: the grammar's
+      # strings and comments. A close tag on a line comment still counts.
+      def opaque
+        %r{
+          (?<![\p{XID_Continue}])[rR]"""(?:.*?"""|.*\z)
+          | """(?:(?:\\.|[^\\])*?"""|.*\z)
+          | (?<![\p{XID_Continue}])[rR]"[^\r\n"]*"?
+          | "(?:\\.|[^"\\])*(?:"|\z)
+          | /\*(?:.*?\*/|.*\z)
+          | (?://|\#)(?:(?!</a2ui\s*>)[^\r\n])*
+        }mx
+      end
+
       # @param raw [String] the contents of one block
       # @param catalog [Catalog]
       # @return [Array<Hash>]

@@ -75,7 +75,7 @@ module A2ui
       inference = format.inference
       return content.to_s unless content.is_a?(String) && content.include?(inference.open_tag)
 
-      BlockLexer.new(open_tag: inference.open_tag, close_tag: inference.close_tag)
+      BlockLexer.for(inference)
         .tokenize(content).map(&:text).join(" ").strip
     end
 

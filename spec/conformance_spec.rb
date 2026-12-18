@@ -11,7 +11,7 @@ RSpec.describe "A2UI conformance" do
 
   suites = {
     "direct_json" => %w[agent/direct_json/response_parser.yaml agent/direct_json/compiler.yaml],
-    "express" => %w[agent/express/compiler.yaml]
+    "express" => %w[agent/express/response_parser.yaml agent/express/compiler.yaml]
   }
 
   # Cases we do not meet yet, with the reason. They run as pending, so one
@@ -23,6 +23,9 @@ RSpec.describe "A2UI conformance" do
       test_unwrap_close_tag_in_prose_stays_text
       test_parse_response_express_tags_remain_plain_text
       test_parse_response_without_tags_is_one_text_part
+      test_unwrap_express_response_without_tags_is_one_text_part
+      test_unwrap_express_empty_response_has_no_parts
+      test_unwrap_express_close_tag_in_prose_stays_text
     ],
     "no recovery of a payload whose opening tag is missing" => %w[
       test_has_format_content_recovered_bare_payload
@@ -35,13 +38,27 @@ RSpec.describe "A2UI conformance" do
       test_unwrap_prose_before_bare_payload_with_close_tag
       test_unwrap_prose_with_punctuation_before_payload_with_close_tag
       test_unwrap_stray_close_tag_in_prose_then_recovered_payload
+      test_has_format_content_express_recovered_bare_payload
+      test_has_format_content_express_recovered_fenced_payload
+      test_unwrap_express_bare_payload_with_close_tag
+      test_unwrap_express_close_tag_inside_string_without_open_tag
+      test_unwrap_express_closed_fence_before_close_tag
+      test_unwrap_express_fenced_open_with_close_tag
+      test_unwrap_express_inline_backticks_in_prose_before_payload_with_close_tag
+      test_unwrap_express_prose_before_bare_payload_with_close_tag
+      test_unwrap_express_prose_with_punctuation_before_payload_with_close_tag
+      test_unwrap_express_stray_close_tag_in_prose_then_recovered_payload
     ],
     "inline code backticks around a block are kept" => %w[
       test_unwrap_inline_code_around_block_stripped
       test_unwrap_inline_code_tags_stripped
+      test_unwrap_express_inline_code_around_block_stripped
+      test_unwrap_express_inline_code_tags_stripped
     ],
     "an unclosed block raises instead of coming back not final" => %w[
       test_unwrap_unterminated_block_is_not_final
+      test_unwrap_express_unclosed_block_comment_leaves_the_block_unclosed
+      test_unwrap_express_unterminated_block_is_not_final
     ],
     "PayloadFixer does not repair raw newlines, backticks or typographic quotes as upstream does" => %w[
       test_compile_json_crlf_in_prose_handled_uniformly

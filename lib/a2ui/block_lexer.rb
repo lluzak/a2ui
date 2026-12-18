@@ -4,18 +4,27 @@ module A2ui
   # Splits a model response into conversational text and A2UI blocks.
   #
   # A plain `String#split` on the closing tag is not enough: the tag text can
-  # legitimately appear inside a JSON string value, and a model that writes
+  # legitimately appear inside a string value, and a model that writes
   # `"text": "use </a2ui-json> to close"` would otherwise have its block cut
-  # in half. The scan therefore tracks string literals, and escapes within
-  # them, so only a tag at the JSON level ends a block.
+  # in half. Inside a block the scan therefore steps over the format's opaque
+  # spans (strings, comments) whole, so only a tag outside them ends a block.
+  # A span left open runs to the end of the content, leaving the block open.
   class BlockLexer
     MARKDOWN_FENCE_START = /\A```[a-zA-Z-]*\s*/
     MARKDOWN_FENCE_END = /\s*```[a-zA-Z-]*\z/
+    JSON_STRING = /"(?:\\.|[^"\\])*(?:"|\z)/m
 
-    def initialize(open_tag: Constants::OPEN_TAG, close_tag: Constants::CLOSE_TAG)
+    # @param inference [#open_tag, #close_tag] a format, optionally with #opaque
+    def self.for(inference)
+      opaque = inference.respond_to?(:opaque) ? inference.opaque : JSON_STRING
+      new(open_tag: inference.open_tag, close_tag: inference.close_tag, opaque: opaque)
+    end
+
+    def initialize(open_tag: Constants::OPEN_TAG, close_tag: Constants::CLOSE_TAG, opaque: JSON_STRING)
       tag_name = open_tag.delete("<>")
       @open_pattern = /<#{Regexp.escape(tag_name)}\b[^>]*>/i
       @close_pattern = %r{</#{Regexp.escape(tag_name)}\s*>}i
+      @opaque = Regexp.new("\\G(?:#{opaque.source})", opaque.options)
     end
 
     # @param content [String] the full response text
@@ -26,8 +35,6 @@ module A2ui
       text = +""
       raw = +""
       inside_block = false
-      in_string = false
-      escaped = false
       cursor = 0
 
       while cursor < content.length
@@ -42,7 +49,7 @@ module A2ui
           next
         end
 
-        if !in_string && (match = @close_pattern.match(content, cursor)) && match.begin(0) == cursor
+        if (match = @close_pattern.match(content, cursor)) && match.begin(0) == cursor
           parts << build_part(text, raw, final: true)
           text = +""
           raw = +""
@@ -51,22 +58,10 @@ module A2ui
           next
         end
 
-        character = content[cursor]
-        raw << character
-        cursor += 1
-
-        if in_string
-          if escaped
-            escaped = false
-          elsif character == "\\"
-            escaped = true
-          elsif character == '"'
-            in_string = false
-          end
-        elsif character == '"'
-          in_string = true
-          escaped = false
-        end
+        span = @opaque.match(content, cursor)&.[](0)
+        span = content[cursor] if span.nil? || span.empty?
+        raw << span
+        cursor += span.length
       end
 
       if inside_block

@@ -75,6 +75,22 @@ RSpec.describe A2ui do
     end
   end
 
+  describe "with the Express format" do
+    let(:format) { described_class.format(inference: :express) }
+    let(:text) { %(Here. <a2ui>\nsurface("s")\nroot = Text("hi")\n</a2ui>) }
+
+    it "finds the prose and the payload" do
+      expect(described_class.prose_in(text, format: format)).to eq("Here.")
+      expect(described_class.payload_in(reply(text), format: format).first["createSurface"]["components"].size).to eq(1)
+    end
+
+    it "draws the surface" do
+      surface = described_class.surfaces_in([ reply(text) ], format: format).surface("s")
+
+      expect(surface.root.properties["text"]).to eq("hi")
+    end
+  end
+
   describe ".surfaces_in" do
     def update(text) = { "version" => "1.0", "updateComponents" => {
       "surfaceId" => "s", "components" => [ { "id" => "root", "component" => "Text", "text" => text } ]

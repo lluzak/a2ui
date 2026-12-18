@@ -63,4 +63,12 @@ RSpec.describe A2ui::BlockLexer do
 
     expect(parts.first.raw).to eq("[]")
   end
+
+  it "steps over the format's strings and comments, but not its line comments" do
+    express = described_class.for(A2ui::InferenceFormats::Express.new)
+    parts = express.tokenize(%(<a2ui>/* </a2ui> */ a = Text("</a2ui>") // done </a2ui> After.))
+
+    expect(parts.map(&:raw)).to eq([ %(/* </a2ui> */ a = Text("</a2ui>") // done), nil ])
+    expect(parts.last.text).to eq("After.")
+  end
 end

@@ -85,6 +85,8 @@ Later, when needed:
 - [x] 4. Parser
 - [x] 5. Compiler (`express/compiler.yaml`: 127 pass, 12 in the backlog: v0.9,
   several catalogs, validator gaps, update-only blocks)
-- [ ] 6. Response parsing
+- [x] 6. Response parsing (`express/response_parser.yaml`: 17 pass, 17 in the
+  backlog under the Direct JSON reasons, 5 `wrap`; the lexer skips strings and
+  comments)
 - [ ] 7. Prompt
 - [ ] 8. Switch

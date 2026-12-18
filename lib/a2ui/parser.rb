@@ -16,7 +16,7 @@ module A2ui
     def initialize(catalog, inference: InferenceFormats::Json.new)
       @catalog = catalog
       @inference = inference
-      @lexer = BlockLexer.new(open_tag: inference.open_tag, close_tag: inference.close_tag)
+      @lexer = BlockLexer.for(inference)
     end
 
     # @param content [String]
