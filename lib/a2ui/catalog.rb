@@ -169,12 +169,19 @@ module A2ui
       @specification ||= Specification.for(version)
     end
 
-    private
-
+    # @return [Array<String>] the example files that draw with this catalog
     def example_paths
       return [] if examples_glob.nil?
 
-      Dir.glob(examples_glob).select { |path| File.file?(path) }.sort
+      Dir.glob(examples_glob).select { |path| File.file?(path) && !custom_components?(path) }.sort
+    end
+
+    private
+
+    # Upstream ships examples that draw with components of a host's own;
+    # they are not this catalog's, so they would teach a model names it lacks.
+    def custom_components?(path)
+      File.extname(path) == ".json" && File.read(path).include?('"customComponents"')
     end
 
     def render_example(path, validate:)

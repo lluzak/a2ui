@@ -269,8 +269,8 @@ module A2ui
 
     def resolvable_documents
       @resolvable_documents ||= begin
-        message_schema = catalog.message_schema
-        common_types = catalog.common_types_schema
+        message_schema = link_components(catalog.message_schema)
+        common_types = link_functions(catalog.common_types_schema)
         catalog_schema = catalog.catalog_schema
 
         documents = {}
@@ -287,6 +287,37 @@ module A2ui
 
         documents
       end
+    end
+
+    # v1.0 leaves checking a component against its catalog to whoever holds
+    # the catalog: the message schema only asks for an id and a name. The
+    # catalog's union goes back into a copy, so one schema says everything.
+    def link_components(message_schema)
+      parts = message_schema.dig("$defs", "Component", "allOf")
+      return message_schema unless parts.is_a?(Array) && unlinked?(parts, "anyComponent")
+
+      component = message_schema["$defs"]["Component"].merge(
+        "allOf" => parts + [ { "$ref" => "catalog.json#/$defs/anyComponent" } ], "unevaluatedProperties" => false
+      )
+      message_schema.merge("$defs" => message_schema["$defs"].merge("Component" => component))
+    end
+
+    # The same for a call: the common types take any name and arguments.
+    def link_functions(common_types)
+      parts = common_types.dig("$defs", "FunctionCall", "allOf")
+      return common_types unless parts.is_a?(Array) && unlinked?(parts, "anyFunction")
+
+      system = parts.flat_map { |part| part["oneOf"] || [] }.select { |branch| branch.key?("$ref") }
+      call = common_types["$defs"]["FunctionCall"].merge(
+        "allOf" => parts.reject { |part| part.key?("oneOf") } +
+          [ { "oneOf" => [ { "$ref" => "catalog.json#/$defs/anyFunction" } ] + system } ],
+        "unevaluatedProperties" => false
+      )
+      common_types.merge("$defs" => common_types["$defs"].merge("FunctionCall" => call))
+    end
+
+    def unlinked?(parts, union)
+      catalog.catalog_schema.dig("$defs", union) && !JSON.generate(parts).include?("catalog.json#/$defs/#{union}")
     end
 
     def register(documents, uri, document)

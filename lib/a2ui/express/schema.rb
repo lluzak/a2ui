@@ -153,7 +153,8 @@ module A2ui
 
       # The schema of an object's property, falling back to additionalProperties.
       def property_schema_in(schema, name)
-        resolve_at(schema, name, Set.new, false)
+        additional = []
+        resolve_at(schema, name, Set.new, false, additional) || additional.first
       end
 
       private
@@ -277,7 +278,9 @@ module A2ui
           args.flat_map { |a| a["required"].is_a?(Array) ? a["required"] : [] } ]
       end
 
-      def resolve_at(schema, property, seen, in_common)
+      # `additionalProperties` covers only what nothing declares, so it is
+      # collected and waits until `$ref` and the combinators are searched.
+      def resolve_at(schema, property, seen, in_common, additional = [])
         return unless schema.is_a?(Hash) && seen.add?(schema.object_id)
 
         if property.nil?
@@ -285,17 +288,17 @@ module A2ui
         else
           declared = schema["properties"][property] if schema["properties"].is_a?(Hash)
           return declared if declared.is_a?(Hash)
-          return schema["additionalProperties"] if schema["additionalProperties"].is_a?(Hash)
+          additional << schema["additionalProperties"] if schema["additionalProperties"].is_a?(Hash)
         end
 
         if (ref = schema["$ref"]).is_a?(String)
           resolved, common = deref(ref, in_common)
-          found = resolve_at(resolved, property, seen, common) if resolved.is_a?(Hash)
+          found = resolve_at(resolved, property, seen, common, additional) if resolved.is_a?(Hash)
           return found if found
         end
 
         Schema.subschemas(schema).each do |sub|
-          found = resolve_at(sub, property, seen, in_common)
+          found = resolve_at(sub, property, seen, in_common, additional)
           return found if found
         end
         nil

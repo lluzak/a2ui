@@ -289,7 +289,7 @@ RSpec.describe A2ui::Renderer::Html do
       it "renders every v#{version} example the specification ships" do
         example_catalog = A2ui::CatalogConfig.bundled(version: version).build(version: version)
 
-        rendered = Dir.glob(example_catalog.examples_glob).sort.flat_map do |path|
+        rendered = example_catalog.example_paths.flat_map do |path|
           document = JSON.parse(File.read(path))
           example_processor = A2ui::Renderer::MessageProcessor.new(catalogs: [ example_catalog ])
           example_processor.process(document["messages"])
@@ -343,7 +343,7 @@ RSpec.describe A2ui::Renderer::Html do
       it "draws every v#{version} example with its bindings and calls resolved" do
         bundled = A2ui::CatalogConfig.bundled(version: version).build(version: version)
 
-        leaks = Dir.glob(bundled.examples_glob).sort.filter_map do |path|
+        leaks = bundled.example_paths.filter_map do |path|
           fresh = A2ui::Renderer::MessageProcessor.new(catalogs: [ bundled ])
           fresh.process(JSON.parse(File.read(path))["messages"])
           drawn = fresh.surface_list.select(&:renderable?).map { |s| described_class.new(surface: s).render.to_s }.join

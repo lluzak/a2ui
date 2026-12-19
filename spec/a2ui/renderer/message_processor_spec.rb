@@ -290,7 +290,7 @@ RSpec.describe A2ui::Renderer::MessageProcessor do
 
   describe "the bundled examples" do
     it "renders every example the specification ships to surface state" do
-      failures = Dir.glob(catalog.examples_glob).sort.filter_map do |path|
+      failures = catalog.example_paths.filter_map do |path|
         document = JSON.parse(File.read(path))
         fresh = described_class.new(catalogs: [ catalog ])
 
