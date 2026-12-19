@@ -26,6 +26,7 @@ class Conversation
     @agent = Agent.new(format: format)
     @processor = A2ui::Renderer::MessageProcessor.new(catalogs: format.catalogs, functions: DemoCatalog::FUNCTIONS)
     @payloads = Hash.new { |hash, id| hash[id] = [] }
+    @sources = Hash.new { |hash, id| hash[id] = [] }
     @owed = []
   end
 
@@ -78,6 +79,8 @@ class Conversation
     # "here are your options" by updating the surface it drew three turns ago
     # would otherwise put the options above the sentence announcing them.
     touched = payload.filter_map { |message| surface_id_of(message) }.uniq
+    written = parser.unwrap(text).select(&:a2ui?).map(&:raw)
+    touched.each { |sid| @sources[sid].concat(written) }
     turns.each { |other| other.surface_ids -= touched }
     turn.surface_ids = touched.select { |sid| surface(sid) }
     answer_function_calls
@@ -103,6 +106,15 @@ class Conversation
   # @return [Array<Hash>]
   def payload_for(id)
     @payloads[id]
+  end
+
+  # The blocks the agent wrote for one surface, before they were compiled:
+  # Express, unless the demo runs on JSON.
+  #
+  # @param id [String] surface id
+  # @return [Array<String>]
+  def source_for(id)
+    @sources[id]
   end
 
   # @param name [String] the tool the agent reached for

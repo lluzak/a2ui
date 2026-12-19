@@ -32,6 +32,13 @@ RSpec.describe "the live chat demo" do
       'name="trigger[action_button]" value="button_clicked"')
   end
 
+  it "shows what the agent wrote beside the messages it compiled to" do
+    post "/chat/messages", "text" => "hello"
+    follow_redirect!
+
+    expect(last_response.body).to include("written by the agent (express)", 'surface(&quot;gallery-interactive-button&quot;)')
+  end
+
   it "feeds an action on that surface back as the next turn" do
     post "/chat/messages", "text" => "hello"
     follow_redirect!
