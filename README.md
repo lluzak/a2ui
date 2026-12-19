@@ -23,6 +23,11 @@ prose    = A2ui.prose_in(reply.message_text)
 `A2ui::ClientEvent.validation_failed` turns that into the protocol error an agent
 can correct.
 
+A reply with no block is the model answering in text, and parses to that text.
+The parser forgives what models get wrong: a Markdown fence in place of the
+opening tag, tags written as inline code, a trailing comma or a raw line break
+in JSON.
+
 ### A2UI Express
 
 ```ruby
@@ -50,7 +55,8 @@ format.stream_parser(catalogs)
 A v1.0 reply can draw on more than one catalog. Each component then carries the
 `@catalogId` of the catalog that defines it, and `createSurface` names none. In
 Express the model writes plain names, and adds `catalogId=` only for a name two
-catalogs define. `A2ui::Renderer` still draws a surface from one catalog.
+catalogs define. A `MessageProcessor` holding those catalogs draws such a surface;
+give `Html` a renderer class for each component the Basic Catalog does not define.
 
 ## The renderer half
 
