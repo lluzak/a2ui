@@ -99,6 +99,12 @@ RSpec.describe A2ui::Format do
       expect(format.prompt(role: "You plan trips.")).to start_with("You plan trips.")
     end
 
+    it "teaches several catalogs together when asked" do
+      prompt = format.prompt(role: "x", catalogs: [ format.default_catalog, charts_catalog ])
+
+      expect(prompt).to include(format.default_catalog.catalog_id, charts_catalog.catalog_id, '"Gauge"')
+    end
+
     it "shrinks when the agent is restricted" do
       full = format.prompt(role: "x")
       small = format.prompt(role: "x", components: %w[Card Column Text Button])

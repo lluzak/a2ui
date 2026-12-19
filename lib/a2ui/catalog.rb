@@ -71,14 +71,17 @@ module A2ui
       custom_cuttable_keys || Constants::DEFAULT_CUTTABLE_KEYS
     end
 
-    # A copy of this catalog restricted to the given components and message
-    # types, with any now-unreferenced shared types dropped as well.
+    # A copy of this catalog restricted to the given components, functions
+    # and message types, with any now-unreferenced shared types dropped as
+    # well.
     #
     # @param components [Array<String>, nil] component names to keep
     # @param messages [Array<String>, nil] message definition names to keep
+    # @param functions [Array<String>, nil] function names to keep
     # @return [Catalog]
-    def with_pruning(components: nil, messages: nil)
+    def with_pruning(components: nil, messages: nil, functions: nil)
       pruned_catalog = SchemaPruner.prune_components(catalog_schema, components)
+      pruned_catalog = SchemaPruner.prune_functions(pruned_catalog, functions)
       pruned_messages = SchemaPruner.prune_messages(message_schema, messages)
       pruned_common = SchemaPruner.prune_common_types(
         common_types_schema, [ pruned_catalog, pruned_messages ]
@@ -103,6 +106,25 @@ module A2ui
         (merged[Constants::CATALOG_COMPONENTS_KEY] || {}).merge(component_definitions)
 
       with(name: name, catalog_schema: merged)
+    end
+
+    # Adds functions this catalog does not define, so a call into another
+    # catalog validates inside one of this catalog's components.
+    #
+    # @param function_definitions [Hash]
+    # @return [Catalog]
+    def merge_functions(function_definitions)
+      merged = SchemaPruner.deep_dup(catalog_schema)
+      added = function_definitions.except(*(merged["functions"] || {}).keys)
+      return self if added.empty?
+
+      merged["functions"] = (merged["functions"] || {}).merge(added)
+      refs = added.keys.map { |name| { "$ref" => "#/functions/#{name}" } }
+      definitions = (merged["$defs"] ||= {})
+      own = definitions.dig("anyFunction", "oneOf")
+      definitions["anyFunction"] = { "oneOf" => (own.is_a?(Array) ? own : []) + refs }
+
+      with(catalog_schema: merged)
     end
 
     # The schema block that goes into the system prompt. JSON is emitted

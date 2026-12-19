@@ -62,6 +62,12 @@ RSpec.describe A2ui::Catalog do
         .to contain_exactly("CreateSurfaceMessage", "UpdateComponentsMessage")
     end
 
+    it "restricts functions" do
+      pruned = catalog.with_pruning(functions: %w[required])
+
+      expect(pruned.catalog_schema["functions"].keys).to eq(%w[required])
+    end
+
     it "drops shared types nothing points at any more" do
       pruned = catalog.with_pruning(components: %w[Divider])
 
@@ -81,6 +87,17 @@ RSpec.describe A2ui::Catalog do
 
       expect(merged.component_names).to include("Text", "Sparkline")
       expect(catalog.component_names).not_to include("Sparkline")
+    end
+  end
+
+  describe "#merge_functions" do
+    it "adds the functions it does not define, and admits calls to them" do
+      merged = catalog.merge_functions("percent" => { "type" => "object" }, "required" => { "type" => "null" })
+
+      expect(merged.catalog_schema["functions"]).to include("percent")
+      expect(merged.catalog_schema["functions"]["required"]).to eq(catalog.catalog_schema["functions"]["required"])
+      expect(merged.catalog_schema.dig("$defs", "anyFunction", "oneOf")).to include("$ref" => "#/functions/percent")
+      expect(catalog.catalog_schema["functions"]).not_to include("percent")
     end
   end
 

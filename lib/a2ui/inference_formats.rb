@@ -29,22 +29,22 @@ module A2ui
         Constants::DEFAULT_WORKFLOW_RULES
       end
 
-      # @param catalog [Catalog]
-      # @return [String] the catalog's own guidance
+      # @param catalog [Catalog, Array<Catalog>]
+      # @return [String] the catalogs' own guidance
       def catalog_instructions(catalog)
-        catalog.instructions
+        each(catalog, &:instructions)
       end
 
-      # @param catalog [Catalog]
-      # @return [String] the catalog as the model is shown it
+      # @param catalog [Catalog, Array<Catalog>]
+      # @return [String] the catalogs as the model is shown them
       def catalog_section(catalog)
-        catalog.render_as_llm_instructions
+        each(catalog, &:render_as_llm_instructions)
       end
 
-      # @param catalog [Catalog]
+      # @param catalog [Catalog, Array<Catalog>]
       # @return [String] few-shot examples, or an empty string
       def examples(catalog, validate: false)
-        catalog.load_examples(validate: validate)
+        each(catalog) { |one| one.load_examples(validate: validate) }
       end
 
       # @param raw [String] the contents of one block
@@ -63,6 +63,12 @@ module A2ui
       # @return [StreamParser]
       def stream_parser(catalog, validate: true)
         StreamParser.new(catalog, validate: validate)
+      end
+
+      private
+
+      def each(catalogs, &block)
+        Array(catalogs).map(&block).reject(&:empty?).join("\n\n")
       end
     end
 

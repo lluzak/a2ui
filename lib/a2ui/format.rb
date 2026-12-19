@@ -50,20 +50,23 @@ module A2ui
     #   naming the catalogs it supports and any it defines inline
     # @param components [Array<String>, nil] restrict to these components
     # @param messages [Array<String>, nil] restrict to these message types
+    # @param functions [Array<String>, nil] restrict to these functions
     # @return [Catalog]
-    def catalog_for(client_capabilities: nil, components: nil, messages: nil)
-      select_catalog(client_capabilities).with_pruning(components: components, messages: messages)
+    def catalog_for(client_capabilities: nil, components: nil, messages: nil, functions: nil)
+      select_catalog(client_capabilities).with_pruning(components: components, messages: messages, functions: functions)
     end
 
     # Builds the system prompt for this agent.
     #
     # @param role [String] what this agent is for
+    # @param catalogs [Array<Catalog>, nil] teach these together, for a reply
+    #   that may draw on several; otherwise the one the client supports
     # @return [String]
     # @see PromptGenerator#generate
-    def prompt(role:, workflow: "", ui: "", client_capabilities: nil, components: nil,
-      messages: nil, include_schema: true, include_examples: false, validate_examples: false)
-      catalog = catalog_for(
-        client_capabilities: client_capabilities, components: components, messages: messages
+    def prompt(role:, workflow: "", ui: "", client_capabilities: nil, components: nil, messages: nil,
+      functions: nil, catalogs: nil, include_schema: true, include_examples: false, validate_examples: false)
+      catalog = catalogs || catalog_for(
+        client_capabilities: client_capabilities, components: components, messages: messages, functions: functions
       )
 
       PromptGenerator.new(catalog, inference: inference).generate(
@@ -76,13 +79,14 @@ module A2ui
       )
     end
 
-    # @param catalog [Catalog]
+    # @param catalog [Catalog, Array<Catalog>] several for a reply that may
+    #   draw on more than one
     # @return [Parser]
     def parser(catalog = default_catalog)
       Parser.new(catalog, inference: inference)
     end
 
-    # @param catalog [Catalog]
+    # @param catalog [Catalog, Array<Catalog>]
     # @return [StreamParser] a fresh parser; one instance tracks one stream
     def stream_parser(catalog = default_catalog, validate: true)
       inference.stream_parser(catalog, validate: validate)

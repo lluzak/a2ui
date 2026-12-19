@@ -9,14 +9,25 @@ module A2ui
   # conversation outside them, so parsing is: find the blocks, compile each
   # with the format, validate the messages against the catalog.
   class Parser
-    attr_reader :catalog, :inference
+    attr_reader :catalogs, :inference
 
-    # @param catalog [Catalog]
+    # @param catalogs [Catalog, Array<Catalog>] several when a reply may draw
+    #   on more than one, each component naming its own
     # @param inference [#compile] the notation the blocks are written in
-    def initialize(catalog, inference: InferenceFormats::Json.new)
-      @catalog = catalog
+    def initialize(catalogs, inference: InferenceFormats::Json.new)
+      @catalogs = catalogs.is_a?(Array) ? catalogs : [ catalogs ]
       @inference = inference
       @lexer = BlockLexer.for(inference)
+    end
+
+    # @return [Catalog] the first catalog
+    def catalog
+      catalogs.first
+    end
+
+    # @return [Validator, MultiCatalogValidator]
+    def validator
+      @validator ||= catalogs.one? ? catalog.validator : MultiCatalogValidator.new(catalogs)
     end
 
     # @param content [String]
@@ -80,13 +91,13 @@ module A2ui
     # @param validate [Boolean]
     # @return [Array<Hash>] the messages the block carries
     def compile(raw, validate: true)
-      messages = inference.compile(raw, catalog: catalog)
+      messages = inference.compile(raw, catalog: target)
       return messages unless validate
 
       # A block that creates no surface updates one the renderer already
       # holds, so its root and the ids it points at may be there already.
       updating = messages.none? { |message| message.key?("createSurface") }
-      catalog.validator.validate!(messages, allow_dangling_references: updating, allow_missing_root: updating)
+      validator.validate!(messages, allow_dangling_references: updating, allow_missing_root: updating)
       messages
     end
 
@@ -98,7 +109,13 @@ module A2ui
     def decompile(messages)
       payload = messages.is_a?(Array) ? messages : [ messages ]
 
-      "#{inference.open_tag}\n#{inference.decompile(payload, catalog: catalog)}\n#{inference.close_tag}"
+      "#{inference.open_tag}\n#{inference.decompile(payload, catalog: target)}\n#{inference.close_tag}"
+    end
+
+    private
+
+    def target
+      catalogs.one? ? catalog : catalogs
     end
   end
 end

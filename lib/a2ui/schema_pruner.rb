@@ -18,26 +18,41 @@ module A2ui
     # @param allowed [Array<String>]
     # @return [Hash] a pruned copy
     def prune_components(catalog_schema, allowed)
+      prune_members(catalog_schema, allowed, Constants::CATALOG_COMPONENTS_KEY, "anyComponent", "component")
+    end
+
+    # Restricts a catalog to the named functions, in both the `functions`
+    # map and the `anyFunction` union.
+    #
+    # @param catalog_schema [Hash]
+    # @param allowed [Array<String>]
+    # @return [Hash] a pruned copy
+    def prune_functions(catalog_schema, allowed)
+      prune_members(catalog_schema, allowed, "functions", "anyFunction", "function")
+    end
+
+    # @api private
+    def prune_members(catalog_schema, allowed, section, union, label)
       return catalog_schema if allowed.nil? || allowed.empty?
 
       allowed = allowed.map(&:to_s)
       pruned = deep_dup(catalog_schema)
 
-      components = pruned[Constants::CATALOG_COMPONENTS_KEY]
-      if components.is_a?(Hash)
-        unknown = allowed - components.keys
+      members = pruned[section]
+      if members.is_a?(Hash)
+        unknown = allowed - members.keys
         if unknown.any?
           raise CatalogError,
-            "Unknown component(s) #{unknown.join(', ')}. " \
-            "This catalog defines: #{components.keys.sort.join(', ')}."
+            "Unknown #{label}(s) #{unknown.join(', ')}. " \
+            "This catalog defines: #{members.keys.sort.join(', ')}."
         end
 
-        pruned[Constants::CATALOG_COMPONENTS_KEY] = components.slice(*allowed)
+        pruned[section] = members.slice(*allowed)
       end
 
-      any_component = pruned.dig("$defs", "anyComponent")
-      if any_component.is_a?(Hash) && any_component["oneOf"].is_a?(Array)
-        any_component["oneOf"] = any_component["oneOf"].select do |branch|
+      any = pruned.dig("$defs", union)
+      if any.is_a?(Hash) && any["oneOf"].is_a?(Array)
+        any["oneOf"] = any["oneOf"].select do |branch|
           ref = branch.is_a?(Hash) ? branch["$ref"] : nil
           ref.is_a?(String) && allowed.include?(ref.split("/").last)
         end

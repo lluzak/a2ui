@@ -8,14 +8,20 @@ module A2ui
   # and examples last. Models weight the start and end of a long prompt most
   # heavily, so the role leads and the worked examples close.
   class PromptGenerator
-    # @param catalog [Catalog]
+    # @param catalogs [Catalog, Array<Catalog>] several when the agent may
+    #   draw on more than one in a reply
     # @param inference [#compile] the notation the model is taught
-    def initialize(catalog, inference: InferenceFormats::Json.new)
-      @catalog = catalog
+    def initialize(catalogs, inference: InferenceFormats::Json.new)
+      @catalogs = catalogs.is_a?(Array) ? catalogs : [ catalogs ]
       @inference = inference
     end
 
-    attr_reader :catalog, :inference
+    attr_reader :catalogs, :inference
+
+    # @return [Catalog, Array<Catalog>] what the format is asked to teach
+    def catalog
+      catalogs.one? ? catalogs.first : catalogs
+    end
 
     # @param role [String] what this agent is for
     # @param workflow [String] extra rules about when and how to render

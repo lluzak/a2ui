@@ -170,4 +170,25 @@ RSpec.describe A2ui::Parser do
       expect(parser.parse(rendered).first.messages).to eq(messages)
     end
   end
+
+  context "with several catalogs" do
+    subject(:parser) { described_class.new([ catalog, charts_catalog ]) }
+
+    def block(*components)
+      message = { "version" => "1.0", "createSurface" => { "surfaceId" => "s", "components" => components } }
+      "<a2ui-json>#{JSON.generate([ message ])}</a2ui-json>"
+    end
+
+    it "accepts components that each name their catalog" do
+      root = { "id" => "root", "component" => "Gauge", "@catalogId" => charts_catalog.catalog_id, "value" => 1 }
+
+      expect(parser.parse(block(root)).sole.messages.sole.dig("createSurface", "components")).to eq([ root ])
+    end
+
+    it "rejects a component its own catalog does not accept" do
+      root = { "id" => "root", "component" => "Gauge", "@catalogId" => charts_catalog.catalog_id, "value" => "high" }
+
+      expect { parser.parse(block(root)) }.to raise_error(A2ui::CompilationError, /not a number/)
+    end
+  end
 end
