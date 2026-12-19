@@ -10,7 +10,7 @@ class ActionsController < ApplicationController
     component_id, action_name = unwrap(:trigger).first
 
     event = surface.action_event(component_id: component_id, action_name: action_name)
-    conversation.ask(client_event(surface, event).to_prompt)
+    conversation.ask(client_event(surface, event).to_prompt, role: "event")
 
     respond_to do |format|
       format.turbo_stream { render turbo_stream: turbo_stream.replace("conversation", partial: "chats/conversation",

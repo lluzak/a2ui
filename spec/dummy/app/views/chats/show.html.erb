@@ -1,45 +1,41 @@
 <% content_for :rail do %>
-  <aside class="bg-base-100 border-r border-base-300 w-72 min-h-full p-6 space-y-6">
-    <div>
-      <h1 class="text-xl font-semibold">A2UI</h1>
-      <p class="text-sm opacity-60">An agent that answers in interfaces, not paragraphs.</p>
-    </div>
-
-    <div class="space-y-2">
-      <div class="badge <%= conversation.agent.live? ? "badge-primary" : "badge-ghost" %> badge-sm gap-1">
-        <%= conversation.agent.live? ? "🟢 live" : "💤 replaying an example" %>
-      </div>
-      <p class="text-xs font-mono opacity-60 break-all"><%= Concierge::MODEL %> · <%= Concierge::PROVIDER %></p>
-      <% if conversation.agent.failure %>
-        <p class="text-xs text-error">⚠️ <%= conversation.agent.failure %></p>
-      <% end %>
-    </div>
-
-    <%= form_with url: chat_path, method: :delete do %>
-      <button class="btn btn-sm btn-outline btn-block">🧹 Start over</button>
+  <div>
+    <h2 class="eyebrow">This session</h2>
+    <dl class="facts">
+      <dt>Agent</dt>
+      <dd class="status <%= "status--idle" unless conversation.agent.live? %>"><%= conversation.agent.live? ? "Live" : "replaying an example" %></dd>
+      <dt>Model</dt>
+      <dd class="mono"><%= Concierge::MODEL %></dd>
+      <dt>Writes</dt>
+      <dd><%= DemoCatalog::INFERENCE == "json" ? "JSON" : "Express" %></dd>
+      <dt>Protocol</dt>
+      <dd>A2UI v<%= DemoCatalog::VERSION %></dd>
+    </dl>
+    <% if conversation.agent.failure %>
+      <p class="failure"><%= conversation.agent.failure %></p>
     <% end %>
+  </div>
 
-    <ul class="menu menu-sm px-0">
-      <li class="menu-title px-0">Elsewhere</li>
-      <li><%= link_to "🖼️ Example gallery", surface_path %></li>
-    </ul>
-  </aside>
+  <div class="rail__actions">
+    <%= form_with url: chat_path, method: :delete do %>
+      <button class="btn btn--block">Start over</button>
+    <% end %>
+    <%= link_to surface_path, class: "rail__link" do %>
+      Example gallery
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
+    <% end %>
+  </div>
 <% end %>
 
-<main class="flex-1 p-6 lg:p-10 pb-48 lg:pb-52 max-w-4xl w-full mx-auto">
+<div class="column">
   <%= turbo_stream_from conversation.id %>
   <%= render "conversation", conversation: conversation %>
-</main>
 
-<div class="fixed bottom-0 right-0 left-0 lg:left-72 pt-10 pb-6
-            bg-gradient-to-t from-base-200 via-base-200 to-transparent">
-  <div class="max-w-4xl w-full mx-auto px-6 lg:px-10">
-    <%= form_with url: chat_messages_path, method: :post, class: "join w-full",
-                  data: { turbo_frame: "conversation" } do %>
-      <%= text_field_tag :text, nil, placeholder: "Ask for something…", autofocus: true,
-                         autocomplete: "off", class: "input input-bordered join-item flex-1" %>
-      <%= submit_tag "Send", class: "btn btn-primary join-item",
-                     data: { turbo_submits_with: "🪄 Thinking…" } %>
+  <div class="composer">
+    <%= form_with url: chat_messages_path, method: :post, data: { turbo_frame: "conversation" } do %>
+      <%= label_tag :text, "Message", class: "visually-hidden" %>
+      <%= text_field_tag :text, nil, placeholder: "Message the agent", autofocus: true, autocomplete: "off" %>
+      <%= submit_tag "Send", data: { turbo_submits_with: "Sending" } %>
     <% end %>
   </div>
 </div>

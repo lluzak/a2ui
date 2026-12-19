@@ -36,7 +36,7 @@ RSpec.describe "the live chat demo" do
     post "/chat/messages", "text" => "hello"
     follow_redirect!
 
-    expect(last_response.body).to include("written by the agent (express)", 'surface(&quot;gallery-interactive-button&quot;)')
+    expect(last_response.body).to include("Written by the agent · express", 'surface(&quot;gallery-interactive-button&quot;)')
   end
 
   it "feeds an action on that surface back as the next turn" do

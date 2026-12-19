@@ -35,8 +35,10 @@ class Conversation
   # Takes the question now and answers it off the request.
   #
   # @param text [String] what the user said, or what they did on a surface
-  def ask(text)
-    turns << Turn.new("user", text, Time.current, [])
+  # @param role [String] "user" for what they typed, "event" for what a
+  #   surface or the renderer reports
+  def ask(text, role: "user")
+    turns << Turn.new(role, text, Time.current, [])
     self.thinking = true
 
     ReplyJob.perform_later(id, text)
@@ -140,7 +142,7 @@ class Conversation
   def answer_function_calls
     @processor.take_function_responses.each do |response|
       prompt = A2ui::ClientEvent::Parser.new(catalog: @format.default_catalog).parse(response).to_prompt
-      @owed << -> { ask(prompt) }
+      @owed << -> { ask(prompt, role: "event") }
     end
   end
 

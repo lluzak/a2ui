@@ -1,0 +1,158 @@
+/* The demo's look: drafting sheets. Each surface the agent draws sits on its
+   own sheet, and the Basic Catalog is styled through the classes the gem's
+   default components already carry. */
+:root {
+  --ground: #EEF1F4; --paper: #FBFCFD; --tint: #F4F6F9; --ink: #121826; --muted: #4A5568;
+  --line: #C9D1DB; --field: #8792A2; --accent: #2440E0; --accent-wash: #EDF0FE;
+  --good: #0F7B4F; --bad: #B42318;
+  --display: "Space Grotesk", sans-serif; --body: "IBM Plex Sans", sans-serif; --mono: "IBM Plex Mono", monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 16px/1.5 var(--body); }
+a { color: var(--accent); }
+a:hover { color: #16289A; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.shell { display: flex; flex-wrap: wrap; min-height: 100vh; }
+.rail { flex: 1 1 260px; max-width: 320px; padding: 32px 28px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 32px; }
+.stage { flex: 999 1 560px; min-width: 0; padding: 40px clamp(20px, 5vw, 72px) 0; }
+.column { max-width: 860px; min-height: calc(100vh - 40px); display: flex; flex-direction: column; gap: 28px; }
+@media (max-width: 700px) {
+  .rail { max-width: none; border-right: 0; border-bottom: 1px solid var(--line); gap: 20px; }
+}
+
+.brand { display: flex; align-items: center; gap: 10px; font: 700 22px var(--display); letter-spacing: -0.02em; color: var(--ink); text-decoration: none; }
+.brand + p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.eyebrow { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.facts { margin: 12px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 14px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.facts .mono { font: 400 13px var(--mono); }
+.status::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--good); }
+.status--idle::before { background: transparent; border: 1.5px solid var(--muted); }
+.failure { margin: 12px 0 0; font-size: 13px; color: var(--bad); overflow-wrap: anywhere; }
+.rail__actions { display: flex; flex-direction: column; gap: 10px; }
+.rail__link { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; font-weight: 500; text-decoration: none; }
+.rail__link--back { justify-content: flex-start; }
+.examples { list-style: none; margin: 10px 0 0; padding: 0; }
+.examples a { min-height: 40px; display: flex; align-items: center; padding: 0 12px; margin: 0 -12px; border-radius: 4px; color: var(--ink); text-decoration: none; font-size: 15px; }
+.examples a:hover { background: var(--tint); }
+.examples a[aria-current] { background: var(--ink); color: var(--paper); font-weight: 500; }
+
+.btn { min-height: 44px; padding: 0 20px; border: 1px solid var(--ink); border-radius: 4px; background: transparent; color: var(--ink); font: 500 15px var(--body); cursor: pointer; }
+.btn:hover { background: var(--ink); color: var(--paper); }
+.btn--block { width: 100%; }
+
+/* The conversation */
+.turn--user { align-self: flex-end; max-width: 75%; padding: 12px 18px; border-radius: 4px 4px 0 4px; background: var(--ink); color: var(--paper); overflow-wrap: anywhere; }
+.turn--agent { max-width: 680px; }
+.turn--agent p { margin: 6px 0 0; font-size: 17px; }
+.turn--tool, .turn--error { display: flex; gap: 10px; align-items: baseline; font: 400 13px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.turn--tool b, .turn--error b { font-weight: 500; color: var(--ink); }
+.turn--error { color: var(--bad); }
+.turn--error b { color: var(--bad); }
+.turn--tool + .turn--tool { margin-top: -20px; }
+.thinking { display: flex; align-items: center; gap: 10px; font: 400 13px var(--mono); color: var(--muted); }
+.thinking i { width: 6px; height: 6px; background: var(--accent); animation: draft 1.2s infinite ease-in-out; }
+.thinking i:nth-child(2) { animation-delay: 0.15s; }
+.thinking i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes draft { 0%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .thinking i { animation: none; } }
+
+.opening h1 { margin: 24px 0 0; max-width: 14ch; font: 700 clamp(36px, 5vw, 56px)/1.05 var(--display); letter-spacing: -0.03em; }
+.opening p { margin: 16px 0 0; max-width: 46ch; color: var(--muted); }
+.starters { margin: 32px 0 0; max-width: 560px; border-top: 1px solid var(--line); }
+.starters button { width: 100%; min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 4px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); font: 500 16px var(--body); text-align: left; cursor: pointer; }
+.starters button:hover { color: var(--accent); }
+
+.composer { position: sticky; bottom: 0; margin-top: auto; padding: 24px 0; background: linear-gradient(to top, var(--ground) 70%, transparent); }
+.composer form { display: flex; border: 1px solid var(--ink); border-radius: 4px; background: var(--paper); }
+.composer input[type=text] { flex: 1; min-width: 0; min-height: 52px; padding: 0 18px; border: 0; background: transparent; color: var(--ink); font: 400 16px var(--body); }
+.composer input[type=text]::placeholder { color: var(--muted); }
+.composer input[type=submit] { min-height: 52px; padding: 0 28px; border: 0; border-radius: 0 3px 3px 0; background: var(--ink); color: var(--paper); font: 600 15px var(--body); cursor: pointer; }
+
+/* A sheet: the paper a surface is drawn on, with crop marks at its corners. */
+.sheet {
+  --mark: linear-gradient(var(--ink), var(--ink));
+  padding: 14px;
+  background:
+    var(--mark) left 0 top 12px / 12px 1px, var(--mark) left 12px top 0 / 1px 12px,
+    var(--mark) right 0 top 12px / 12px 1px, var(--mark) right 12px top 0 / 1px 12px,
+    var(--mark) left 0 bottom 12px / 12px 1px, var(--mark) left 12px bottom 0 / 1px 12px,
+    var(--mark) right 0 bottom 12px / 12px 1px, var(--mark) right 12px bottom 0 / 1px 12px;
+  background-repeat: no-repeat;
+}
+.sheet__paper { background: var(--paper); border: 1px solid var(--line); }
+.sheet__title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding: 10px 24px; border-bottom: 1px solid var(--line); font: 400 12px var(--mono); color: var(--muted); }
+.sheet__title b { font-weight: 500; color: var(--ink); }
+.sheet__title em { font-style: normal; font-weight: 500; color: var(--accent); }
+.sheet__body { padding: 28px 24px 32px; }
+.sheet__body form { margin: 0; }
+.sheet__body fieldset.pending { min-width: 0; margin: 0; padding: 0; border: 0; }
+.sheet__body fieldset.pending:disabled { opacity: 0.5; }
+.sheet__source { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); border-top: 1px solid var(--line); }
+.sheet__source > div { min-width: 0; padding: 16px 24px 20px; }
+.sheet__source > div + div { background: var(--tint); border-left: 1px solid var(--line); }
+.sheet__source pre, .data pre { margin: 10px 0 0; max-height: 320px; overflow: auto; font: 400 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sheet__source > div + div pre { color: var(--muted); }
+.data pre { max-height: none; padding: 16px 20px; background: var(--ink); color: #E6EAF0; font-size: 13px; }
+
+.page-title { margin: 0; font: 700 40px/1.1 var(--display); letter-spacing: -0.02em; }
+.page-title + p { margin: 8px 0 0; max-width: 600px; color: var(--muted); }
+.column--gallery { gap: 32px; padding-bottom: 64px; }
+
+/* The Basic Catalog, as the gem's default components mark it up. */
+.a2ui-surface { font-size: 16px; }
+.a2ui-row, .a2ui-column, .a2ui-list { gap: 20px; min-width: 0; }
+.a2ui-row { flex-wrap: wrap; }
+.a2ui-row > * { min-width: 0; }
+.a2ui-list { margin: 0; padding: 0; list-style: none; }
+.a2ui-text { margin: 0; overflow-wrap: anywhere; }
+h1.a2ui-text, h2.a2ui-text, h3.a2ui-text, h4.a2ui-text, h5.a2ui-text { font-family: var(--display); font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; }
+h1.a2ui-text { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; }
+h2.a2ui-text { font-size: 24px; }
+h3.a2ui-text { font-size: 19px; }
+h4.a2ui-text { font-size: 17px; }
+h5.a2ui-text { font-size: 15px; }
+small.a2ui-text { display: block; font-size: 14px; color: var(--muted); }
+
+.a2ui-button { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 28px; border: 1px solid var(--ink); border-radius: 4px; background: transparent; color: var(--ink); font: 600 16px var(--body); text-decoration: none; cursor: pointer; }
+.a2ui-button:hover { background: var(--ink); color: var(--paper); }
+.a2ui-button .a2ui-text { font: inherit; color: inherit; }
+.a2ui-button-primary { border-color: var(--accent); background: var(--accent); color: var(--paper); }
+.a2ui-button-primary:hover { border-color: #16289A; background: #16289A; }
+.a2ui-button-borderless { padding: 0 12px; border-color: transparent; color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
+.a2ui-button-borderless:hover { background: var(--accent-wash); color: var(--accent); }
+.a2ui-button:disabled { border: 1px dashed var(--field); background: transparent; color: #5B6676; cursor: not-allowed; }
+.a2ui-column > .a2ui-button { align-self: flex-start; }
+
+.a2ui-text-field, .a2ui-date-time-input, .a2ui-slider { display: flex; flex-direction: column; gap: 8px; max-width: 420px; }
+.a2ui-label, .a2ui-choice-picker > legend { font-size: 14px; font-weight: 600; }
+.a2ui-text-field .a2ui-input, .a2ui-date-time-input .a2ui-input { width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--field); border-radius: 0; background: var(--paper); color: var(--ink); font: 400 16px var(--body); }
+.a2ui-text-field textarea.a2ui-input { min-height: 96px; padding: 12px 14px; resize: vertical; }
+.a2ui-input:user-invalid { border: 2px solid var(--bad); }
+.a2ui-slider .a2ui-input { width: 100%; min-height: 32px; margin: 0; accent-color: var(--accent); }
+.a2ui-check-box { min-height: 48px; display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 14px; cursor: pointer; }
+.a2ui-check-box .a2ui-label { font-size: 16px; font-weight: 400; }
+.a2ui-check-box .a2ui-input, .a2ui-option .a2ui-input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.a2ui-choice-picker { min-width: 0; margin: 0; padding: 0; border: 0; }
+.a2ui-choice-picker > legend { padding: 0; margin-bottom: 8px; }
+.a2ui-option { min-height: 48px; display: flex; align-items: center; gap: 14px; padding: 8px 14px; border: 1px solid var(--line); cursor: pointer; }
+.a2ui-option + .a2ui-option { border-top: 0; }
+.a2ui-option:has(:checked) { border: 1px solid var(--accent); background: var(--accent-wash); }
+.a2ui-option:has(:checked) + .a2ui-option { border-top: 0; }
+.a2ui-option + .a2ui-option:has(:checked) { margin-top: -1px; }
+.a2ui-validation-errors { display: flex; flex-direction: column; font-size: 14px; font-weight: 500; color: var(--bad); }
+
+.a2ui-card { padding: 20px; border: 1px solid var(--ink); }
+.a2ui-divider { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line); }
+.a2ui-divider[aria-orientation=vertical] { width: 0; border-top: 0; border-left: 1px solid var(--line); }
+.a2ui-image { max-width: 100%; height: auto; }
+.a2ui-video, .a2ui-audio-player { width: 100%; }
+.a2ui-icon::before { content: attr(data-a2ui-icon); font: 400 12px var(--mono); color: var(--muted); }
+.a2ui-tabs { display: flex; flex-direction: column; gap: 24px; }
+.a2ui-tab-title { margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--ink); font: 600 15px var(--display); }
+.a2ui-modal > summary { cursor: pointer; list-style: none; }
+.a2ui-modal-content { margin-top: 16px; padding: 20px; border: 1px solid var(--ink); }
+[data-a2ui-awaiting] { min-height: 40px; background: var(--tint); border: 1px dashed var(--line); }

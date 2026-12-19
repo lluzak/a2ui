@@ -137,8 +137,11 @@ A2ui::Renderer::Html.default_components =
   A2ui::Renderer::Html::Components::Default::COMPONENTS.merge("Button" => BrandedButton)
 ```
 
-or pass `components:` to a single `Html.new`. `spec/dummy/app/models/daisy_ui.rb`
-is a complete example.
+or pass `components:` to a single `Html.new`.
+
+The markup may not need changing at all. Every component carries an
+`a2ui-<name>` class, and the demo gets its whole look from one stylesheet over
+the default components: `spec/dummy/public/demo.css`.
 
 ## Demo
 
@@ -149,8 +152,9 @@ bin/dummy
 ```
 
 `/` is a chat with a [RubyLLM](https://rubyllm.com) agent that answers in surfaces
-and calls tools when you submit one; `/gallery` draws every example the
-specification ships. `A2UI_MODEL` picks another model (OpenRouter ids,
+and calls tools when you submit one. Each surface shows what the agent wrote
+beside the messages it compiled to. `/gallery` draws the demo's component set
+and every example the specification ships. `A2UI_MODEL` picks another model (OpenRouter ids,
 `deepseek/deepseek-v4.1-flash` by default). `A2UI_INFERENCE=json` has the model write
 JSON instead of Express, and `A2UI_VERSION=0.9.1` runs the demo on the earlier
 protocol version.
