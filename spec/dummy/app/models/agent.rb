@@ -15,7 +15,8 @@ class Agent
   # Why the demo is not talking to a model, if it isn't.
   attr_reader :failure
 
-  def initialize
+  def initialize(format: DemoCatalog::FORMAT)
+    @format = format
     @failure = "No API key set." unless self.class.configured?
     @chat = listening(Concierge.chat) if live?
   end
@@ -63,11 +64,11 @@ class Agent
   # surface exists - a second createSurface for the same id is an error, and a
   # real agent updates the surface it already drew.
   def canned_reply
-    example = File.join(A2ui::Specification::ROOT, "v1_0/catalogs/basic/examples/scaffold-interactive-button.json")
+    example = File.join(File.dirname(@format.default_catalog.specification.examples_glob), "scaffold-interactive-button.json")
     messages = JSON.parse(File.read(example)).fetch("messages")
     messages = messages.reject { |message| message.key?("createSurface") } unless @drawn.nil?
     @drawn = true
 
-    "Here is what I found. #{DemoCatalog::FORMAT.parser.decompile(messages)}"
+    "Here is what I found. #{@format.parser.decompile(messages)}"
   end
 end

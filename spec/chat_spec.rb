@@ -158,4 +158,20 @@ RSpec.describe "the live chat demo" do
 
     expect(last_response.body).to include("declares action")
   end
+
+  # A2UI_VERSION and A2UI_INFERENCE start the demo in any of these.
+  [ [ "1.0", :json ], [ "0.9.1", :express ], [ "0.9.1", :json ] ].each do |version, inference|
+    it "replays its example on v#{version} in #{inference}" do
+      conversation = Conversation.new(format: DemoCatalog.format(version: version, inference: inference))
+      subscriber = double(run_started: nil, run_finished: nil)
+      allow(subscriber).to receive(:agent_message) { |reply| conversation.absorb(reply) }
+
+      conversation.agent.run("hello", subscriber: subscriber)
+
+      expect(conversation.turns.map(&:role)).to eq(%w[agent])
+      surface = conversation.surface("gallery-interactive-button")
+      expect(A2ui::Renderer::Html.new(surface: surface, action_path: "/chat/actions").render)
+        .to include('name="trigger[action_button]" value="button_clicked"')
+    end
+  end
 end

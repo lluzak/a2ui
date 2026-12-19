@@ -1,7 +1,7 @@
 # Draws the examples bundled with the A2UI specification.
 class SurfacesController < ApplicationController
   EXAMPLES = Dir.glob(
-    A2ui::Specification.for(A2ui::Constants::DEFAULT_VERSION).examples_glob
+    DemoCatalog::FORMAT.default_catalog.specification.examples_glob
   ).sort.to_h { |path| [ File.basename(path, ".json"), path ] }.freeze
 
   helper_method :surface, :example_name
@@ -18,7 +18,7 @@ class SurfacesController < ApplicationController
   def surface
     @surface ||= begin
       messages = JSON.parse(File.read(EXAMPLES.fetch(example_name)))["messages"]
-      processor = A2ui::Renderer::MessageProcessor.new(catalogs: [ A2ui.default_format.default_catalog ])
+      processor = A2ui::Renderer::MessageProcessor.new(catalogs: DemoCatalog::FORMAT.catalogs)
       processor.process(messages)
       processor.surface_list.first
     end

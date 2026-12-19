@@ -23,7 +23,7 @@ class Conversation
     @format = format
     @turns = []
     @thinking = false
-    @agent = Agent.new
+    @agent = Agent.new(format: format)
     @processor = A2ui::Renderer::MessageProcessor.new(catalogs: format.catalogs, functions: DemoCatalog::FUNCTIONS)
     @payloads = Hash.new { |hash, id| hash[id] = [] }
   end
