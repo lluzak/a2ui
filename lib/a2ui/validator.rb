@@ -34,6 +34,7 @@ module A2ui
     # @return [Array<Hash>] the payload, normalised to a list of messages
     def validate!(payload, allow_dangling_references: false, allow_missing_root: false)
       messages = normalize(payload)
+      CallChecker.new([ catalog ]).check!(messages)
 
       details = schema_errors(messages)
       if details.any?

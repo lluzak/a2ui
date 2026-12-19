@@ -17,31 +17,7 @@ RSpec.describe "A2UI conformance" do
 
   # Cases we do not meet yet, with the reason. They run as pending, so one
   # that starts passing fails until it comes off this list.
-  backlog = {
-    "the validator does not check callRendererFunction against the catalog and surfaces" => %w[
-      test_compile_json_call_renderer_function_catalog_not_held_is_a_validation_error
-      test_compile_json_call_renderer_function_nested_call_extra_field_is_a_validation_error
-      test_compile_json_call_renderer_function_nested_call_null_args_is_a_validation_error
-      test_compile_json_call_renderer_function_nested_call_null_catalog_id_is_a_validation_error
-      test_compile_json_call_renderer_function_nested_call_under_non_string_call_key_is_a_validation_error
-      test_compile_json_call_renderer_function_nested_index_call_is_a_validation_error
-      test_compile_json_call_renderer_function_non_string_path_is_a_validation_error
-      test_compile_json_call_renderer_function_on_surface_created_later_is_a_validation_error
-      test_compile_json_call_renderer_function_on_surface_deleted_earlier_is_a_validation_error
-      test_compile_json_call_renderer_function_path_with_extra_field_is_a_validation_error
-      test_compile_json_call_renderer_function_renderer_only_is_a_validation_error
-      test_compile_json_call_renderer_function_unknown_directive_in_args_is_a_validation_error
-      test_compile_json_call_renderer_function_unknown_function_is_a_validation_error
-      test_compile_express_standalone_call_renderer_only_function_is_validation_error
-      test_compile_express_standalone_call_user_activation_function_is_validation_error
-    ],
-    "the validator does not reject a binding inside a static object" => %w[
-      test_compile_express_map_with_call_like_keys_still_rejects_bindings
-    ],
-    "compile takes a block's contents; unwrap strips the tags" => %w[
-      test_compile_express_sentinel_tags_inside_strings_and_comments_preserved
-    ]
-  }.flat_map { |reason, names| names.map { |name| [ name, reason ] } }.to_h
+  backlog = {}
 
   # Upstream's error categories, as the classes of ours that satisfy them.
   categories = {

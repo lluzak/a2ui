@@ -259,13 +259,13 @@ RSpec.describe A2ui::Renderer::MessageProcessor do
     it "refuses a function the catalog keeps to the renderer, and answers anyway" do
       processor.process(call("formatString", { "value" => "hi" }))
 
-      expect(answer["error"]).to eq("code" => "INVALID_FUNCTION_CALL", "message" => "The agent may not call formatString.")
+      expect(answer["error"]).to include("code" => "INVALID_FUNCTION_CALL", "message" => a_string_including("formatString"))
     end
 
     it "refuses a renderer-only function nested in the arguments" do
       processor.process(call("greet", { "name" => { "@call" => "formatString", "args" => { "value" => "x" } } }))
 
-      expect(answer["error"]).to eq("code" => "INVALID_FUNCTION_CALL", "message" => "The agent may not call formatString.")
+      expect(answer["error"]).to include("code" => "INVALID_FUNCTION_CALL", "message" => a_string_including("formatString"))
     end
 
     it "refuses a call to a surface that does not exist" do

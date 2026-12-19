@@ -16,6 +16,7 @@ module A2ui
       ids = catalogs.map(&:catalog_id)
       raise CatalogError, "Several catalogs share the id #{ids.detect { |id| ids.count(id) > 1 }.inspect}." if ids.uniq != ids
 
+      @calls = CallChecker.new(catalogs)
       @functions = catalogs.to_h { |catalog| [ catalog.catalog_id, (catalog.catalog_schema["functions"] || {}).keys ] }
       # ponytail: a function two catalogs define is checked as the
       # component's own catalog defines it, whichever the call names.
@@ -30,6 +31,7 @@ module A2ui
     # @return [Array<Hash>]
     def validate!(payload, allow_dangling_references: false, allow_missing_root: false)
       messages = payload.is_a?(Array) ? payload : [ payload ]
+      @calls.check!(messages)
       surfaces = {}
       details = messages.each_with_index.flat_map { |message, index| message_details(message, index, surfaces) }
       raise ValidationError.new("A2UI validation failed: #{details.first.message}", details: details) if details.any?

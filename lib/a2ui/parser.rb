@@ -86,10 +86,12 @@ module A2ui
       }.compact.join("\n")
     end
 
-    # @param raw [String] the contents of one A2UI block
+    # @param raw [String] one A2UI block, with or without its tags
     # @param validate [Boolean]
     # @return [Array<Hash>] the messages the block carries
     def compile(raw, validate: true)
+      # A caller may hand over the block with its tags still on.
+      raw = unwrap(raw).find(&:a2ui?).raw if raw.lstrip.start_with?(inference.open_tag)
       messages = inference.compile(raw, catalog: target)
       return messages unless validate
 
