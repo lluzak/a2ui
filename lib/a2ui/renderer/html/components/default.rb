@@ -39,7 +39,7 @@ module A2ui
 
             def render
               tag.img(**base_attributes(
-                src: text_property("url"),
+                src: UrlPolicy.media(text_property("url")),
                 alt: text_property("description"),
                 loading: "lazy",
                 style: object_fit
@@ -68,14 +68,16 @@ module A2ui
 
           class Video < Component
             def render
-              tag.video(**base_attributes(src: text_property("url"), controls: true))
+              tag.video(**base_attributes(
+                src: UrlPolicy.media(text_property("url")), poster: UrlPolicy.media(text_property("posterUrl")), controls: true
+              ))
             end
           end
 
           class AudioPlayer < Component
             def render
               tag.audio(**base_attributes(
-                src: text_property("url"), controls: true, aria: { label: text_property("description") }
+                src: UrlPolicy.media(text_property("url")), controls: true, aria: { label: text_property("description") }
               ))
             end
           end

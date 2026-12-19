@@ -47,11 +47,6 @@ module A2ui
 
       DATE_TOKEN_PATTERN = Regexp.union(DATE_TOKENS.keys.sort_by { |token| -token.length })
 
-      # URL schemes a client-side `openUrl` may use. Everything else is
-      # refused: a surface comes from a model, and `javascript:` in a link is
-      # how a generated interface turns into code execution.
-      ALLOWED_URL_SCHEMES = %w[http https].freeze
-
       def initialize
         @implementations = {}
         register_basic_catalog
@@ -316,25 +311,23 @@ module A2ui
         pattern.gsub(DATE_TOKEN_PATTERN) { |token| DATE_TOKENS.fetch(token, token) }
       end
 
+      # The error does not repeat the URL, which may carry a secret.
+      def safe_url(url)
+        UrlPolicy.navigation(text(url)) or
+          raise ExpressionError.new("URL_BLOCKED: openUrl was given a URL a surface may not open.", expression: "openUrl")
+      end
+
+      # Explicit zero, one and two forms win; otherwise the plural category.
+      #
+      # ponytail: English categories only (one, other); CLDR rules per
+      # locale if a host renders in another language.
       def pluralize(args)
         count = Coercion.to_number(args["value"])
-        key = count == 1 ? "one" : "other"
-        form = args[key]
+        exact = { 0 => "zero", 1 => "one", 2 => "two" }.find { |number, _| number == count }&.last
+        form = args[exact] if exact
         form = args["other"] if form.nil?
 
         text(form)
-      end
-
-      def safe_url(url)
-        parsed = URI.parse(text(url))
-
-        unless ALLOWED_URL_SCHEMES.include?(parsed.scheme)
-          raise ExpressionError.new("Unsupported URL scheme in #{url.inspect}.", expression: "openUrl")
-        end
-
-        parsed.to_s
-      rescue URI::InvalidURIError
-        raise ExpressionError.new("Invalid URL #{url.inspect}.", expression: "openUrl")
       end
     end
   end
