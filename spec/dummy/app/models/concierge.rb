@@ -6,7 +6,7 @@
 module Concierge
   # Cheap on purpose: the demo runs a lot of turns, and what it proves is the
   # protocol, not the model. Override with A2UI_MODEL for a stronger one.
-  MODEL = ENV.fetch("A2UI_MODEL", "google/gemini-2.5-flash")
+  MODEL = ENV.fetch("A2UI_MODEL", "anthropic/claude-haiku-5.5")
   PROVIDER = ENV.fetch("A2UI_PROVIDER", "openrouter").to_sym
 
   TOOLS = [ Tools::FindRestaurants, Tools::BookTable ].freeze
@@ -14,7 +14,8 @@ module Concierge
   CLOCK = <<~CLOCK
     You do not know today's date. Before you offer dates, send a
     callRendererFunction message calling currentTime, and wait for the
-    renderer's answer.
+    renderer's answer. The call is A2UI like any other message: the renderer
+    only sees it inside the A2UI tags.
   CLOCK
 
   INSTRUCTION = DemoCatalog::FORMAT.prompt(role: <<~ROLE)

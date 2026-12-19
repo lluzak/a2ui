@@ -26,6 +26,7 @@ class Conversation
     @agent = Agent.new(format: format)
     @processor = A2ui::Renderer::MessageProcessor.new(catalogs: format.catalogs, functions: DemoCatalog::FUNCTIONS)
     @payloads = Hash.new { |hash, id| hash[id] = [] }
+    @owed = []
   end
 
   def thinking? = thinking
@@ -41,8 +42,11 @@ class Conversation
   end
 
   # Runs the agent. Called from the job; the subscriber draws what comes back.
+  # What a reply left owed goes out after the run: a message can arrive with
+  # tool calls still to make, and a chat takes one question at a time.
   def answer(text)
     @agent.run(text, subscriber: ChatSubscriber.new(id))
+    @owed.slice!(0..).each(&:call)
   rescue RubyLLM::Error, RubyLLM::ModelNotFoundError => e
     note(e.message)
     self.thinking = false
@@ -60,6 +64,7 @@ class Conversation
     # a rejected payload is exactly what we want to hear about. The processor
     # validates what this lets through.
     parser = @format.parser
+    @drawing = nil
     return unless parser.a2ui?(text)
 
     payload = parser.parse(text, validate: false).filter_map(&:messages).flatten(1)
@@ -122,7 +127,8 @@ class Conversation
   # the next turn, the same way an action on a surface does.
   def answer_function_calls
     @processor.take_function_responses.each do |response|
-      ask(A2ui::ClientEvent::Parser.new(catalog: @format.default_catalog).parse(response).to_prompt)
+      prompt = A2ui::ClientEvent::Parser.new(catalog: @format.default_catalog).parse(response).to_prompt
+      @owed << -> { ask(prompt) }
     end
   end
 
@@ -137,6 +143,6 @@ class Conversation
     told = A2ui::ClientEvent::Error.new(event).to_prompt
 
     note("#{told} Asking the agent to fix it.")
-    ReplyJob.perform_later(id, "#{told} Send the whole payload again, corrected.")
+    @owed << -> { ReplyJob.perform_later(id, "#{told} Send the whole payload again, corrected.") }
   end
 end
