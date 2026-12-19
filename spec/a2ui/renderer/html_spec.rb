@@ -276,6 +276,20 @@ RSpec.describe A2ui::Renderer::Html do
 
       expect(html).to include('type="datetime-local"')
     end
+
+    it "gives a date input the value its type accepts, not the full timestamp" do
+      build([ { "id" => "root", "component" => "DateTimeInput", "value" => { "path" => "/when" },
+                "enableTime" => true } ], data: { "when" => "2026-12-26T20:00:00Z" })
+
+      expect(html).to include('value="2026-12-26T20:00"')
+    end
+
+    it "reads the time out of a timestamp for a time-only input" do
+      build([ { "id" => "root", "component" => "DateTimeInput", "value" => { "path" => "/when" },
+                "enableDate" => false, "enableTime" => true } ], data: { "when" => "2026-12-26T20:00:00Z" })
+
+      expect(html).to include('type="time"', 'value="20:00"')
+    end
   end
 
   describe "every component in the Basic Catalog" do

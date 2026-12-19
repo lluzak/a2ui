@@ -298,10 +298,25 @@ module A2ui
           end
 
           class DateTimeInput < Field
+            # What each input type accepts as a value. An agent writes RFC 3339,
+            # seconds and offset included, and a browser shows that as empty.
+            WIRE = {
+              "datetime-local" => /\A\d{4}-\d\d-\d\dT\d\d:\d\d/,
+              "date" => /\A\d{4}-\d\d-\d\d/,
+              "time" => /(?<=T|\A)\d\d:\d\d/
+            }.freeze
+
             private
 
+            # ponytail: keeps the clock time as written and drops the offset;
+            # convert to the user's zone if a surface ever spans zones.
             def input_attributes
-              super.merge(type: input_type, min: property("min"), max: property("max")).compact
+              super.merge(type: input_type, value: wire(text_property("value")),
+                min: wire(property("min")), max: wire(property("max"))).compact
+            end
+
+            def wire(value)
+              value.to_s[WIRE.fetch(input_type)]
             end
 
             # The protocol lets a payload ask for a date, a time, or both.
