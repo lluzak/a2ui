@@ -19,14 +19,26 @@ messages = A2ui.payload_in(reply, format: format)  # reply answers #message_text
 prose    = A2ui.prose_in(reply.message_text)
 ```
 
-`Format#parser` and `Format#stream_parser` say why a payload was rejected, and
-`A2ui::ClientEvent.validation_failed` turns that into the protocol error an agent
-can correct.
+`Format#parser` and `Format#stream_parser` say why a payload was rejected: a
+`ValidationError` for one the catalog refuses, a `CompilationError` for a block
+that is unclosed, empty or does not compile. `A2ui::ClientEvent.validation_failed`
+turns either into the protocol error an agent can correct:
+
+```ruby
+event = A2ui::ClientEvent.validation_failed(error, surface_id: "booking-1")
+A2ui::ClientEvent::Error.new(event).to_prompt  # the agent's next turn
+```
 
 A reply with no block is the model answering in text, and parses to that text.
 The parser forgives what models get wrong: a Markdown fence in place of the
 opening tag, tags written as inline code, a trailing comma or a raw line break
-in JSON.
+in JSON. `Parser#unwrap` splits a reply into text and raw blocks without
+compiling them, and `Parser#wrap` puts them back together.
+
+Validation also checks function calls. A call to a function no catalog
+declares is refused, and so is a `callRendererFunction` the renderer would
+refuse: one for a function the agent may not call, or whose arguments, nested
+calls included, do not match the function.
 
 ### A2UI Express
 
@@ -41,7 +53,7 @@ measured roughly a third of the output tokens. The prompt is smaller too: the
 catalog appears as positional signatures, and its examples are written in Express.
 Pass the format to `A2ui.prose_in` and `A2ui.payload_in` so they look for
 Express tags. `Format#stream_parser` sends a surface as soon as its root
-arrives, then each statement as it completes. The demo uses it.
+arrives, then each statement as it completes. The demo answers in Express.
 
 ### Several catalogs in one reply
 
@@ -82,6 +94,15 @@ event = surface.action_event(component_id:, action_name:)
 the browser sent.
 
 A button whose action is `openUrl` renders as a link that opens in a new tab.
+URLs follow the specification's security policy. `openUrl` takes an absolute
+`http`, `https`, `mailto` or `tel` URL. An image, video or audio source may be
+an `http` or `https` URL, a relative one, or a `data:` URL of its own kind
+other than SVG. Anything else is blocked, and a media component is drawn
+without its source.
+
+`process` takes one message or a list. When a list fails partway, the surfaces
+it created are forgotten, so the agent can send the whole payload again. An
+update that reached an existing surface before the failure stays applied.
 
 ### Function calls (v1.0)
 
