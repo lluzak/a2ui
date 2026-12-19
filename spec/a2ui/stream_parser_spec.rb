@@ -246,4 +246,15 @@ RSpec.describe A2ui::StreamParser do
       expect(emitted_components(parts).map { |component| component["id"] }.uniq).to eq(%w[root])
     end
   end
+
+  it "streams a reply that draws on several catalogs" do
+    several = described_class.new([ A2ui.default_format.default_catalog, charts_catalog ])
+    gauge = { "id" => "root", "component" => "Gauge", "@catalogId" => charts_catalog.catalog_id, "value" => 1 }
+    message = { "version" => "1.0", "createSurface" => { "surfaceId" => "s", "components" => [ gauge ] } }
+
+    parts = several.process_chunk("<a2ui-json>#{JSON.generate([ message ])}</a2ui-json>")
+
+    expect(parts.filter_map(&:messages).flatten(1).flat_map { |m| m.values.grep(Hash).flat_map { |b| b["components"] || [] } })
+      .to include(gauge)
+  end
 end

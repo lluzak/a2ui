@@ -53,6 +53,44 @@ RSpec.describe A2ui::MultiCatalogValidator do
     expect(validator.validate(messages).sole.message).to include('Unknown catalog "elsewhere"')
   end
 
+  it "still checks a message that carries no components" do
+    message = { "version" => "1.0", "createSurface" => { "surfaceId" => 123, "components" => [], "junk" => 1 } }
+
+    expect(validator.validate([ message ]).map(&:path)).to include("0.createSurface.surfaceId")
+  end
+
+  it "refuses a surface catalog it was not given, whatever its components name" do
+    message = { "version" => "1.0", "createSurface" => { "surfaceId" => "s", "catalogId" => "elsewhere",
+      "components" => [ component("root", "Text", basic, text: "Hi") ] } }
+
+    expect(validator.validate([ message ]).sole).to have_attributes(path: "0.createSurface.catalogId")
+  end
+
+  it "refuses a call into a catalog that is unknown or does not define the function" do
+    call = ->(catalog_id) { { "@call" => "percent", "catalogId" => catalog_id, "args" => { "value" => 0.5 } } }
+
+    expect(validator.validate(surface(component("root", "Text", basic, text: call.call("elsewhere")))).sole.message)
+      .to include('Unknown catalog "elsewhere"')
+    expect(validator.validate(surface(component("root", "Text", basic, text: call.call(basic.catalog_id)))).sole.message)
+      .to include('does not define function "percent"')
+  end
+
+  it "finds by name the catalog of a component on a surface an earlier reply created" do
+    update = ->(type, **properties) do
+      [ { "version" => "1.0", "updateComponents" => { "surfaceId" => "s",
+        "components" => [ { "id" => "x", "component" => type }.merge(properties.transform_keys(&:to_s)) ] } } ]
+    end
+    options = { allow_dangling_references: true, allow_missing_root: true }
+
+    expect(validator.validate(update.call("Gauge", value: 1), **options)).to be_empty
+    expect(validator.validate(update.call("Gauge", value: "high"), **options)).not_to be_empty
+  end
+
+  it "refuses two catalogs with one id" do
+    expect { described_class.new([ basic, basic.with_pruning(components: %w[Text]) ]) }
+      .to raise_error(A2ui::CatalogError, /share the id/)
+  end
+
   it "reads a later update against the catalog its surface was created with" do
     create = { "version" => "1.0", "createSurface" => { "surfaceId" => "s", "catalogId" => charts_catalog.catalog_id,
       "components" => [ { "id" => "root", "component" => "Gauge", "value" => 1 } ] } }

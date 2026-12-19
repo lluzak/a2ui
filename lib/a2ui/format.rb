@@ -60,7 +60,8 @@ module A2ui
     #
     # @param role [String] what this agent is for
     # @param catalogs [Array<Catalog>, nil] teach these together, for a reply
-    #   that may draw on several; otherwise the one the client supports
+    #   that may draw on several; otherwise the one the client supports.
+    #   They are taught as given: prune them yourself with Catalog#with_pruning
     # @return [String]
     # @see PromptGenerator#generate
     def prompt(role:, workflow: "", ui: "", client_capabilities: nil, components: nil, messages: nil,

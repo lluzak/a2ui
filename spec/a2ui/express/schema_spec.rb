@@ -19,4 +19,11 @@ RSpec.describe A2ui::Express::Schema do
     expect(schema.system_functions.keys).to eq([ "@index" ])
     expect(schema.function_parameters("@index")).to eq([ "offset" ])
   end
+
+  it "refuses two catalogs with one id" do
+    catalog = A2ui.default_format.default_catalog
+
+    expect { described_class.all([ catalog, catalog.with_pruning(components: %w[Text]) ]) }
+      .to raise_error(A2ui::CatalogError, /share the id/)
+  end
 end

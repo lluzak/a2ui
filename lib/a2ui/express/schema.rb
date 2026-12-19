@@ -25,6 +25,9 @@ module A2ui
         catalogs = catalogs.is_a?(Array) ? catalogs : [ catalogs ]
         raise CatalogError, "Express needs at least one catalog." if catalogs.empty?
 
+        ids = catalogs.map(&:catalog_id)
+        raise CatalogError, "Several catalogs share the id #{ids.detect { |id| ids.count(id) > 1 }.inspect}." if ids.uniq != ids
+
         versions = catalogs.map(&:version).uniq
         raise CatalogError, "The catalogs target different A2UI versions: #{versions.join(', ')}." if versions.size > 1
         if catalogs.size > 1 && versions.first != Constants::VERSION_1_0
