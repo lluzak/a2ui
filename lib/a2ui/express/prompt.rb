@@ -2,10 +2,13 @@
 
 module A2ui
   module Express
-    # The system prompt text that teaches a model Express for one catalog:
-    # the grammar rules, positional signatures for every component and
-    # function, and the catalog's instructions and examples written as
-    # Express. Ported from upstream's ExpressPromptGenerator.
+    # The system prompt text that teaches a model Express: the grammar rules,
+    # positional signatures for every component and function, and the
+    # catalogs' instructions and examples written as Express. Ported from
+    # upstream's ExpressPromptGenerator.
+    #
+    # The rules cover only the statements that compile to a message the
+    # catalogs' message schema still admits.
     class Prompt
       # Upstream's v1.0 rules, as its golden
       # `conformance/test_data/skills/express_base_rules.txt` has them.
@@ -81,28 +84,95 @@ module A2ui
 
       ROOT_EXAMPLE = "root = ComponentA(...)"
       COMMON_INTRO = "Properties shared across components (listed in component signatures below when supported; component-specific notes override these):"
+      EVENT_RULE_PRE_V1 = "Action events: represent server-side actions using the Event helper:\n" \
+        'Event("save_deal", {rep: $/form/rep})'
+      UPDATE_SURFACE_RULE = "Surface targeting: Output `surface(surfaceId, update=true)` to update an existing surface " \
+        "(including `root`), or `surface(surfaceId)` when updating components without defining `root`:\n" \
+        'surface("dashboard-surface-1", update=true)'
+      DATA_SURFACE_RULE = "Surface targeting: Output `surface(surfaceId)` to specify or target a user interface surface:\n" \
+        'surface("dashboard-surface-1")'
 
-      # @param catalog [Catalog]
-      def initialize(catalog)
-        raise ValidationError, "Express prompts target v1.0 only, not #{catalog.version}." unless catalog.version == "1.0"
-
-        @catalog = catalog
-        @schema = Schema.new(catalog)
-        @decompiler = Decompiler.new(catalog)
+      # @param catalogs [Catalog, Array<Catalog>]
+      # @raise [CatalogError] for catalogs Express cannot work across
+      def initialize(catalogs)
+        @schemas = Schema.all(catalogs)
+        @schema = @schemas.values.first
+        @v1 = @schema.v1?
+        @allowed = @schema.catalog.validator.message_definitions.keys
+        @decompiler = Decompiler.new(@schemas.values.map(&:catalog))
       end
 
       # @return [String] the grammar rules and the protocol's system functions
       def rules
-        text = RULES
-        text = with_rule(text, call_rule(callable_functions), after: 12) if callable_functions.any?
+        contract, bodies = RULES.split("## Grammar Rules\n\n", 2)
+        bodies = bodies.split(/\n\n(?=\d+\. )/).map do |numbered|
+          prefix = numbered[/\A\d+\. /]
+          numbered.delete_prefix(prefix).gsub(/\n {#{prefix.length}}/, "\n")
+        end
+        bodies[7] = EVENT_RULE_PRE_V1 unless @v1
+
+        selected = select_rules(bodies)
+        selected.concat(multi_catalog_rules) if @schemas.size > 1 && (components? || allows?("updateDataModel"))
+        text = "#{contract}## Grammar Rules\n\n#{number(selected)}"
         root = root_example_component
         text = text.sub(ROOT_EXAMPLE, "root = #{root}(...)") if root
-        system = system_functions
+        system = components? ? system_functions : ""
         system.empty? ? text : "#{text}\n\n#{system}"
       end
 
-      # @return [String] the component and function signatures
+      # @return [String] the component and function signatures, by catalog
       def signatures
+        each_catalog { catalog_signatures }
+      end
+
+      # @return [String] the catalogs' instructions, with any JSON example in
+      #   them written as Express
+      def instructions
+        each_catalog do
+          @schema.catalog.instructions.gsub(/```json\s*\n(.*?)\n```/m) do
+            express = decompile_json(Regexp.last_match(1), @schema.catalog_id)
+            express ? "```\n#{express}\n```" : Regexp.last_match(0)
+          end
+        end
+      end
+
+      # @return [String] the catalogs' examples, written as Express
+      def examples(validate: false)
+        @schemas.values.flat_map do |schema|
+          schema.catalog.load_examples(validate: validate).scan(/---BEGIN ([^\n]+)---\n(.*?)\n---END \1---/m).map do |label, json|
+            decompile_json(json, schema.catalog_id) || "---BEGIN #{label}---\n#{json}\n---END #{label}---"
+          end
+        end.join("\n\n")
+      end
+
+      # Functions the agent may call on its own, as a standalone statement.
+      def callable_functions
+        return [] unless @v1
+
+        @callable_functions ||= @schemas.values.flat_map do |schema|
+          schema.catalog.catalog_schema.fetch("functions", {}).filter_map do |name, definition|
+            name if Constants::AGENT_CALLERS.include?(definition["allowedCallers"]) && !definition["requiresUserActivation"]
+          end
+        end.uniq
+      end
+
+      private
+
+      # Runs the block for each catalog, under a heading when there are several.
+      def each_catalog
+        outer = @schema
+        @schemas.values.filter_map do |schema|
+          @schema = schema
+          text = yield
+          next if text.empty?
+
+          @schemas.size > 1 ? "# Catalog `#{schema.catalog_id}`\n\n#{text}" : text
+        end.join("\n\n")
+      ensure
+        @schema = outer
+      end
+
+      def catalog_signatures
         common, components = component_signatures
         common_block = common.empty? ? "" : "## Common Component Properties\n\n#{COMMON_INTRO}\n#{common.join("\n")}\n\n"
 
@@ -112,41 +182,56 @@ module A2ui
           "#{function_signatures(@schema.functions.keys.sort)}"
       end
 
-      # @return [String] the catalog's instructions, with any JSON example in
-      #   them written as Express
-      def instructions
-        @catalog.instructions.gsub(/```json\s*\n(.*?)\n```/m) do
-          express = decompile_json(Regexp.last_match(1))
-          express ? "```\n#{express}\n```" : Regexp.last_match(0)
-        end
+      def allows?(*messages)
+        @allowed.intersect?(messages)
       end
 
-      # @param examples [String] examples as Catalog#load_examples renders them
-      # @return [String] the same examples, written as Express
-      def examples(examples)
-        examples.gsub(/---BEGIN ([^\n]+)---\n(.*?)\n---END \1---/m) do
-          label = Regexp.last_match(1)
-          express = decompile_json(Regexp.last_match(2))
-          express ? "---BEGIN #{label}---\n#{express}\n---END #{label}---" : Regexp.last_match(0)
-        end
+      def components?
+        allows?("createSurface", "updateComponents")
       end
 
-      # Functions the agent may call on its own, as a standalone statement.
-      def callable_functions
-        @callable_functions ||= @catalog.catalog_schema.fetch("functions", {}).filter_map do |name, definition|
-          name if Constants::AGENT_CALLERS.include?(definition["allowedCallers"]) && !definition["requiresUserActivation"]
+      # The rules for the statements the allowed messages compile from. By
+      # position: 0 components, 1 root, 2..5 values, 6..8 calls, 9 data,
+      # 10 templates, 11 deletion, 12..13 arguments, 14 surface.
+      def select_rules(bodies)
+        creates = allows?("createSurface")
+        updates = allows?("updateComponents")
+        data = allows?("updateDataModel")
+        callable = allows?("callRendererFunction") ? callable_functions : []
+
+        selected = []
+        selected << bodies[0] if components?
+        selected << bodies[1] if creates
+        selected.concat(bodies[2..5])
+        selected.concat(bodies[6..8]) if components?
+        selected << bodies[9] if data
+        selected << bodies[10] if components?
+        selected << bodies[11] if allows?("deleteSurface")
+        selected << call_rule(callable) if callable.any?
+        selected.concat(bodies[12..13]) if components?
+        if creates then selected << bodies[14]
+        elsif updates then selected << UPDATE_SURFACE_RULE
+        elsif data then selected << DATA_SURFACE_RULE
         end
+        selected
       end
 
-      private
+      # Numbers the rules, keeping each one's continuation lines under its
+      # first character.
+      def number(bodies)
+        bodies.each_with_index.map do |body, index|
+          prefix = "#{index + 1}. "
+          prefix + body.gsub(/\n(?!\n)/, "\n#{' ' * prefix.length}")
+        end.join("\n\n")
+      end
 
-      def decompile_json(json)
+      def decompile_json(json, catalog_id)
         payload = JSON.parse(json.strip)
         payload = payload["messages"] if payload.is_a?(Hash) && payload.key?("messages")
         payload = [ payload ] if payload.is_a?(Hash)
         return unless payload.is_a?(Array) && payload.any? && payload.all?(Hash)
 
-        "<a2ui>\n#{@decompiler.decompile(payload)}\n</a2ui>"
+        "<a2ui>\n#{@decompiler.decompile(payload, catalog_id: catalog_id)}\n</a2ui>"
       rescue JSON::ParserError, Error
         nil
       end
@@ -157,27 +242,40 @@ module A2ui
           "#{names.map { |name| "`#{name}`" }.join(', ')}."
       end
 
-      # Inserts a rule after the numbered one given and renumbers the rest,
-      # keeping each rule's continuation lines under its first character.
-      def with_rule(text, rule, after:)
-        contract, rules = text.split("## Grammar Rules\n\n", 2)
-        bodies = rules.split(/\n\n(?=\d+\. )/).map do |numbered|
-          prefix = numbered[/\A\d+\. /]
-          numbered.delete_prefix(prefix).gsub(/\n {#{prefix.length}}/, "\n")
+      # How to say which catalog a name comes from, and which names need it.
+      def multi_catalog_rules
+        ids = @schemas.keys
+        example = ids.last
+        shared = { "Component" => :components, "Function" => :functions }.flat_map do |label, kind|
+          @schemas.values.flat_map { |schema| schema.public_send(kind).keys }.uniq.sort.filter_map do |name|
+            defining = ids.select { |id| @schemas[id].public_send(kind).key?(name) }
+            "- #{label} `#{name}`: #{defining.map { |id| "`#{id}`" }.join(', ')}" if defining.size > 1
+          end
         end
-        bodies.insert(after, rule)
-        numbered = bodies.each_with_index.map do |body, index|
-          prefix = "#{index + 1}. "
-          prefix + body.gsub(/\n(?!\n)/, "\n#{' ' * prefix.length}")
-        end
-        "#{contract}## Grammar Rules\n\n#{numbered.join("\n\n")}"
+        naming = "When several catalogs define the same component or function name, you MUST say which one you mean: " \
+          "add a `catalogId` keyword argument to the component or function call, or a `{catalogId: ...}` argument to " \
+          "a check. Do not add `catalogId` to any other name:\n" \
+          "widget = ComponentName(..., catalogId=\"#{example}\")\n" \
+          "action = functionName(..., catalogId=\"#{example}\")\n" \
+          "?checkName(..., {catalogId: \"#{example}\"})"
+        naming += "\n\nThese names are defined in several catalogs and need a `catalogId`:\n#{shared.join("\n")}" if shared.any?
+
+        [ "Several component catalogs are active. Each is identified by its catalog ID, and the signatures below are " \
+          "grouped by catalog: #{ids.map { |id| "`#{id}`" }.join(', ')}. A surface has no catalog of its own: do not " \
+          "name a catalog on a `surface` line. Each component and function call, including checks, actions, nested " \
+          "function calls and inline child components, is found by its name in whichever catalog defines it.", naming ]
       end
 
       # The first component holding a single child, as a card does, so the
       # example never names a component the model cannot use.
       def root_example_component
-        names = @schema.components.keys
-        names.find { |name| @schema.component(name).properties.any? { |p| @schema.property_type(name, p) == "Child" } } || names.first
+        @schemas.each_value do |schema|
+          found = schema.components.keys.find do |name|
+            schema.component(name).properties.any? { |p| schema.property_type(name, p) == "Child" }
+          end
+          return found if found
+        end
+        @schemas.values.filter_map { |schema| schema.components.keys.first }.first
       end
 
       def system_functions
@@ -286,7 +384,8 @@ module A2ui
         required = schema["required"]
         return false unless keys && required.is_a?(Array)
 
-        (keys == Set["@path"] && required.include?("@path")) ||
+        path_key = @schema.specification.path_key
+        (keys == Set[path_key] && required.include?(path_key)) ||
           (keys == Set["componentId", "path"] && (%w[componentId path] - required).empty?)
       end
 
@@ -352,7 +451,8 @@ module A2ui
 
         keys = props.keys
         return true if binding_shape?(schema)
-        return true if keys.include?("@call") && required.include?("@call")
+        call_key = @schema.specification.call_key
+        return true if keys.include?(call_key) && required.include?(call_key)
 
         [ [ "event" ], [ "functionCall" ] ].include?(keys) && required.include?(keys.first) &&
           props[keys.first].is_a?(Hash) && (props[keys.first].key?("$ref") || props[keys.first]["type"] == "object" ||

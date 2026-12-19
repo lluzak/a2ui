@@ -43,13 +43,16 @@ module A2ui
       #   strings are sent as they grow
       # @param after_rejected_block [Symbol] :end raises at a block that fails;
       #   :continue returns it as a part carrying the error and reads on
-      def initialize(catalog, validate: true, progressive_keys: DEFAULT_PROGRESSIVE_KEYS, after_rejected_block: :end)
-        @catalog = catalog
+      def initialize(catalogs, validate: true, progressive_keys: DEFAULT_PROGRESSIVE_KEYS, after_rejected_block: :end)
+        catalogs = [ catalogs ] unless catalogs.is_a?(Array)
+        @catalog = catalogs.first
+        @validator = catalogs.one? ? @catalog.validator : MultiCatalogValidator.new(catalogs)
+        @sole_catalog_id = @catalog.catalog_id if catalogs.one?
         @validate = validate
         @progressive_keys = progressive_keys.to_set
         @continues = after_rejected_block == :continue
-        @compiler = Compiler.new(catalog)
-        @schema = Schema.new(catalog)
+        @compiler = Compiler.new(catalogs)
+        @schemas = Schema.all(catalogs).values
         reset
       end
 
@@ -335,7 +338,7 @@ module A2ui
       end
 
       def message(type, body)
-        { "version" => Compiler::VERSION, type => body }
+        @compiler.message(type, body)
       end
 
       # Consecutive component updates for one surface go out as one message.
@@ -381,10 +384,10 @@ module A2ui
         return unless @validate
 
         touched.each do |surface_id|
-          create = { "surfaceId" => surface_id, "catalogId" => @schema.catalog_id, "components" => @surfaces[surface_id].values }
-          @catalog.validator.validate!([ message("createSurface", create) ])
+          create = { "surfaceId" => surface_id, "catalogId" => @sole_catalog_id }.compact
+          @validator.validate!(@compiler.surface_messages(create, @surfaces[surface_id].values, {}))
         end
-        units.grep(Compiler::CompiledCall).each { |call| @catalog.validator.validate!([ call.message ]) }
+        units.grep(Compiler::CompiledCall).each { |call| @validator.validate!([ call.message ]) }
       end
 
       # --- Scanning ---
@@ -669,10 +672,12 @@ module A2ui
         end
 
         frame = calls.last
-        return false unless @schema.components.key?(frame[:name])
+        # ponytail: a name several catalogs define reads as the first one's.
+        schema = @schemas.find { |candidate| candidate.components.key?(frame[:name]) }
+        return false unless schema
         return @progressive_keys.include?(frame[:keyword]) if frame[:keyword]
 
-        properties = @schema.component(frame[:name]).properties - %w[checks @checks]
+        properties = schema.component(frame[:name]).properties - %w[checks @checks]
         frame[:index] < properties.size && @progressive_keys.include?(properties[frame[:index]])
       end
     end

@@ -96,37 +96,6 @@ RSpec.describe "A2UI conformance" do
     "the validator does not reject a binding inside a static object" => %w[
       test_compile_express_map_with_call_like_keys_still_rejects_bindings
     ],
-    "Express is v1.0 only" => %w[
-      test_compile_express_event_user_message_before_v1_is_a_validation_error
-      test_compile_express_index_system_function_before_v1_0_is_a_validation_error
-      test_compile_express_unreferenced_variable_holding_a_system_function_before_v1_0_is_a_validation_error
-      test_decompile_express_non_identifier_id_before_v1_0_derives_a_variable
-      test_express_snippet_omits_event_user_message_before_v1_0
-      test_express_snippet_omits_system_functions_before_v1_0
-    ],
-    "Express works with exactly one catalog" => %w[
-      test_compile_express_index_system_function_with_several_catalogs_names_no_catalog
-      test_compile_express_surface_targeting_names_a_catalog
-      test_decompile_express_custom_metadata_and_catalog_id_properties_beside_mixins
-      test_decompile_express_index_system_function_with_several_catalogs
-      test_decompile_express_legacy_bare_catalog_id_on_v1_0
-      test_decompile_express_two_surfaces_in_two_catalogs
-      test_express_no_active_catalogs_is_an_error
-      test_express_snippet_is_deterministic
-      test_express_snippet_names_both_catalogs_and_their_ids
-      test_express_snippet_names_only_agent_callable_functions_for_standalone_calls
-      test_express_snippet_preserves_supplied_example_order
-      test_express_snippet_renders_multi_catalog_examples
-      test_express_snippet_with_two_catalogs_and_pruning
-    ],
-    "a catalog prunes components, not functions" => %w[
-      test_express_snippet_omits_a_pruned_function
-    ],
-    "the Express rules do not narrow to an allowlist of messages" => %w[
-      test_express_snippet_describes_data_statements_when_only_data_is_allowed
-      test_express_snippet_describes_only_deletion_when_only_deletion_is_allowed
-      test_express_snippet_describes_only_the_allowed_envelopes
-    ],
     "compile takes a block's contents; unwrap strips the tags" => %w[
       test_compile_express_sentinel_tags_inside_strings_and_comments_preserved
     ]
@@ -151,7 +120,8 @@ RSpec.describe "A2UI conformance" do
     # Our validator reads the unions from `$defs/anyComponent` and
     # `$defs/anyFunction`, which a few fixtures leave out.
     document = document.merge("$defs" => unions(document)) unless document["$defs"]
-    version = document.fetch("protocolVersion", "1.0")
+    # We carry v0.9.1 as the version before v1.0, so v0.9 fixtures run as it.
+    version = document.fetch("protocolVersion", "1.0").sub(/\A0\.9\z/, "0.9.1")
 
     A2ui::CatalogConfig.from_schema(name: document["catalogId"], schema: document, examples_glob: examples_glob)
       .build(version: version)
@@ -167,8 +137,8 @@ RSpec.describe "A2UI conformance" do
 
   def parser_for(test)
     inference = A2ui::InferenceFormats.for(test.dig("args", "format") == "express" ? :express : :json)
-    A2ui::Parser.new(load_catalog(test.dig("args", "catalog") || test.dig("args", "catalogs")&.first),
-      inference: inference)
+    specs = test.dig("args", "catalogs") || [ test.dig("args", "catalog") ]
+    A2ui::Parser.new(specs.map { |spec| load_catalog(spec) }, inference: inference)
   end
 
   def run_action(test)
@@ -183,7 +153,7 @@ RSpec.describe "A2UI conformance" do
     when "generate_prompt_snippet"
       snippet(test)
     when "decompile"
-      parser.inference.decompile(test["messages"], catalog: parser.catalog)
+      parser.inference.decompile(test["messages"], catalog: parser.catalogs)
     when "has_format_content"
       parser.a2ui?(test["input"], complete: args.fetch("complete", false))
     when "parse_response"
@@ -207,7 +177,7 @@ RSpec.describe "A2UI conformance" do
   def run_stream(test)
     args = test["args"]
     parser = parser_for(test)
-    stream = A2ui::Express::StreamParser.new(parser.catalog, progressive_keys: args.fetch("progressive_keys", [ "text" ]),
+    stream = A2ui::Express::StreamParser.new(parser.catalogs, progressive_keys: args.fetch("progressive_keys", [ "text" ]),
       after_rejected_block: args["after_rejected_block"] == "continue" ? :continue : :end)
     streamed = []
     test["steps"].each do |step|
@@ -239,16 +209,19 @@ RSpec.describe "A2UI conformance" do
       .to eq(whole.filter_map(&:messages).flatten(1))
   end
 
-  # Our prompt is written for one catalog, pruned to the components a case
-  # keeps, with the examples it names.
+  # Each catalog is pruned as its transformers say. Our examples belong to
+  # a catalog, so the first one carries those a case names.
   def snippet(test)
-    spec = test.dig("args", "catalogs").first
     examples = test.dig("args", "examples")
-    catalog = load_catalog(spec, examples_glob: examples && File.join(conformance_root, examples.first))
-    spec.fetch("transformers", []).each do |transformer|
-      catalog = catalog.with_pruning(components: transformer["component_pruning"]) if transformer["component_pruning"]
+    glob = examples && File.join(conformance_root, "{#{examples.join(',')}}")
+    messages = test.dig("args", "allowed_messages")&.map { |key| "#{key[0].upcase}#{key[1..]}Message" }
+    catalogs = test.dig("args", "catalogs").each_with_index.map do |spec, index|
+      pruning = spec.fetch("transformers", []).reduce({}, :merge)
+      load_catalog(spec, examples_glob: (glob if index.zero?)).with_pruning(
+        components: pruning["component_pruning"], functions: pruning["function_pruning"], messages: messages
+      )
     end
-    A2ui::PromptGenerator.new(catalog, inference: A2ui::InferenceFormats.for(:express))
+    A2ui::PromptGenerator.new(catalogs, inference: A2ui::InferenceFormats.for(:express))
       .generate(role: "", include_examples: !examples.nil?)
   end
 
@@ -309,8 +282,10 @@ RSpec.describe "A2UI conformance" do
                 written = run_action(test)
                 test.fetch("expect_contains", []).each { |fragment| expect(written).to include(fragment) }
                 test.fetch("expect_absent", []).each { |fragment| expect(written).not_to include(fragment) }
-                recompiled = parser_for(test).inference.compile(written, catalog: parser_for(test).catalog)
-                expect(recompiled).to eq(test["messages"]) if test["expect_round_trip"]
+                recompiled = parser_for(test).inference.compile(written, catalog: parser_for(test).catalogs)
+                # v0.9 fixtures run as v0.9.1.
+                expected = test["messages"].map { |message| message.merge("version" => message["version"].sub(/\Av0\.9\z/, "v0.9.1")) }
+                expect(recompiled).to eq(expected) if test["expect_round_trip"]
                 expect(recompiled).to eq(test["expect_recompiled"]) if test["expect_recompiled"]
               else
                 actual = run_action(test)

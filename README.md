@@ -23,7 +23,7 @@ prose    = A2ui.prose_in(reply.message_text)
 `A2ui::ClientEvent.validation_failed` turns that into the protocol error an agent
 can correct.
 
-### A2UI Express (v1.0)
+### A2UI Express
 
 ```ruby
 format = A2ui.format(inference: :express)
@@ -31,13 +31,26 @@ format = A2ui.format(inference: :express)
 
 The model writes [A2UI Express](https://a2ui.org/concepts/inference-formats/)
 inside `<a2ui>` tags instead of JSON inside `<a2ui-json>` tags. It compiles to
-the same v1.0 messages, so validation and rendering are unchanged. Upstream
+the same messages, v1.0 or v0.9.1, so validation and rendering are unchanged. Upstream
 measured roughly a third of the output tokens. The prompt is smaller too: the
 catalog appears as positional signatures, and its examples are written in Express.
 Pass the format to `A2ui.prose_in` and `A2ui.payload_in` so they look for
 Express tags. `Format#stream_parser` sends a surface as soon as its root
-arrives, then each statement as it completes. Express works with one catalog at
-a time. The demo uses it.
+arrives, then each statement as it completes. The demo uses it.
+
+### Several catalogs in one reply
+
+```ruby
+catalogs = format.catalogs
+format.prompt(role: "...", catalogs: catalogs)
+format.parser(catalogs).parse(reply)
+format.stream_parser(catalogs)
+```
+
+A v1.0 reply can draw on more than one catalog. Each component then carries the
+`@catalogId` of the catalog that defines it, and `createSurface` names none. In
+Express the model writes plain names, and adds `catalogId=` only for a name two
+catalogs define. `A2ui::Renderer` still draws a surface from one catalog.
 
 ## The renderer half
 

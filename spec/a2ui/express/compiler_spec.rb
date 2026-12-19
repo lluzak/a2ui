@@ -40,4 +40,67 @@ RSpec.describe A2ui::Express::Compiler do
   it "needs a root or a data assignment" do
     expect { compile("") }.to raise_error(A2ui::ParseError, /Root target/)
   end
+
+  context "with several catalogs" do
+    subject(:compiler) { described_class.new([ catalog, charts_catalog ]) }
+
+    it "names each component's catalog and leaves the surface without one" do
+      create = compiler.compile(%(root = Column([Text("Load"), Gauge(0.5)]))).sole.fetch("createSurface")
+
+      expect(create).not_to include("catalogId")
+      expect(create["components"].map { |c| c["@catalogId"] })
+        .to eq([ catalog.catalog_id, catalog.catalog_id, charts_catalog.catalog_id ])
+    end
+
+    it "names the catalog of a function call" do
+      text = compiler.compile(%(root = Text(percent(0.5)))).sole.dig("createSurface", "components", 0, "text")
+
+      expect(text).to include("@call" => "percent", "catalogId" => charts_catalog.catalog_id)
+    end
+
+    it "refuses a catalog on the surface line" do
+      expect { compiler.compile(%(surface("s", "#{catalog.catalog_id}")\nroot = Text("Hi"))) }
+        .to raise_error(A2ui::ValidationError, /a surface names no catalog/)
+    end
+
+    it "asks which catalog is meant when two define a name" do
+      twin = A2ui::CatalogConfig.from_schema(name: "twin", schema: charts_catalog.catalog_schema.merge("catalogId" => "twin"))
+        .build(version: "1.0")
+      twins = described_class.new([ charts_catalog, twin ])
+
+      expect { twins.compile("root = Gauge(1)") }.to raise_error(A2ui::ValidationError, /defined in several catalogs/)
+      expect(twins.compile(%(root = Gauge(1, catalogId="twin"))).sole.dig("createSurface", "components", 0))
+        .to include("@catalogId" => "twin")
+    end
+
+    it "refuses catalogs of different versions" do
+      expect { described_class.new([ catalog, A2ui.format(version: "0.9.1").default_catalog ]) }
+        .to raise_error(A2ui::CatalogError, /different A2UI versions/)
+    end
+  end
+
+  context "with a v0.9.1 catalog" do
+    subject(:compiler) { described_class.new(old) }
+
+    let(:old) { A2ui.format(version: "0.9.1").default_catalog }
+
+    it "sends components and data after a bare createSurface, with unprefixed keys" do
+      messages = compiler.compile(%(root = TextField("Name", $/name, checks=[?required])\n$/name = "Ann"))
+
+      expect(messages.map { |m| (m.keys - [ "version" ]).sole }).to eq(%w[createSurface updateComponents updateDataModel])
+      expect(messages.map { |m| m["version"] }.uniq).to eq([ "v0.9.1" ])
+      field = messages[1].dig("updateComponents", "components", 0)
+      expect(field["value"]).to eq("path" => "/name")
+      expect(field["checks"].sole["condition"]).to include("call" => "required")
+      expect { old.validator.validate!(messages) }.not_to raise_error
+    end
+
+    it "refuses what only v1.0 has" do
+      expect { compiler.compile(%(root = Text(@index()))) }.to raise_error(A2ui::ValidationError, /Unknown system function/)
+      expect { compiler.compile(%(root = Button(Text("Go"), action=Event("go", userMessage="Going")))) }
+        .to raise_error(A2ui::ValidationError, /userMessage requires protocol v1.0/)
+      expect { compiler.compile(%(root = Text("Hi")\nopenUrl("https://example.com"))) }
+        .to raise_error(A2ui::ValidationError, /Standalone function calls are not supported/)
+    end
+  end
 end

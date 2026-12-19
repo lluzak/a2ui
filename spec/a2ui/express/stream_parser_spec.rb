@@ -28,4 +28,22 @@ RSpec.describe A2ui::Express::StreamParser do
     expect(stream).to be_truncated
     expect { stream.finish }.to raise_error(A2ui::ParseError, /ended inside/)
   end
+
+  it "streams a surface drawn from several catalogs" do
+    several = A2ui::Express::StreamParser.new([ A2ui.default_format.default_catalog, charts_catalog ])
+    parts = several.process_chunk("<a2ui>\nroot = Column([gauge])\ngauge = Gauge(0.5)\n</a2ui>")
+
+    create = messages(parts).sole.fetch("createSurface")
+    expect(create).not_to include("catalogId")
+    expect(create["components"].last).to include("component" => "Gauge", "@catalogId" => charts_catalog.catalog_id)
+  end
+
+  it "streams v0.9.1 messages" do
+    old = A2ui.format(version: "0.9.1", inference: :express).stream_parser
+    first = old.process_chunk("<a2ui>\nroot = Column([title])\n")
+    second = old.process_chunk("title = Text(\"Hi\")\n</a2ui>")
+
+    expect(messages(first).map { |m| (m.keys - [ "version" ]).sole }).to eq(%w[createSurface updateComponents])
+    expect(messages(second).sole.dig("updateComponents", "components").sole).to include("id" => "title", "text" => "Hi")
+  end
 end

@@ -4,11 +4,12 @@ require "set"
 
 module A2ui
   module Express
-    # Compiles one Express block into v1.0 messages, against one catalog.
+    # Compiles one Express block into messages of the catalogs' version.
+    # With several catalogs a name resolves against the one that defines it,
+    # and each compiled component and call names its catalog.
     # Ported from upstream's ExpressCompiler; conformance/agent/express/compiler.yaml
     # states the rules.
     class Compiler
-      VERSION = "1.0"
       DEFAULT_SURFACE_ID = "default_surface"
       EVENT_KEYWORDS = %w[userMessage context].freeze
       EXTENSION_KEY = /\A#{Parser::IDENTIFIER}\z/
@@ -29,10 +30,18 @@ module A2ui
       # A variable no statement assigns yet. Streaming holds what names one.
       class UndefinedVariable < ValidationError; end
 
-      # @param catalog [Catalog]
-      def initialize(catalog)
-        @catalog = catalog
-        @schema = Schema.new(catalog)
+      # @param catalogs [Catalog, Array<Catalog>]
+      # @raise [CatalogError] for catalogs Express cannot compile together
+      def initialize(catalogs)
+        @schemas = Schema.all(catalogs)
+        @multi = @schemas.size > 1
+        # The schema of the component being compiled.
+        @schema = @schemas.values.first
+        specification = @schema.specification
+        @version = specification.protocol_version
+        @v1 = @schema.v1?
+        @path_key = specification.path_key
+        @call_key = specification.call_key
       end
 
       # @param source [String] the contents of one block
@@ -52,10 +61,6 @@ module A2ui
       #   not assigned yet is left out rather than rejected
       # @return [Array<CompiledScope, DeleteSurface, CompiledCall, nil>]
       def units(source, surface_id: DEFAULT_SURFACE_ID, partial: false)
-        unless @catalog.version == VERSION
-          raise ValidationError, "Express compiles to A2UI #{VERSION}; the catalog targets #{@catalog.version}."
-        end
-
         @partial = partial
         @hoisted = []
         @inline_counter = 0
@@ -84,10 +89,39 @@ module A2ui
         end
       end
 
+      # @return [Hash] one message of the catalog's version
+      def message(type, body)
+        { "version" => @version, type => body }
+      end
+
+      # The messages that create a surface. v1.0 carries the components and
+      # data in createSurface; before it they follow in their own messages.
+      def surface_messages(create, components, data_model)
+        if @v1
+          create["components"] = components
+          create["dataModel"] = data_model unless data_model.empty?
+          return [ message("createSurface", create) ]
+        end
+
+        messages = [ message("createSurface", create),
+          message("updateComponents", { "surfaceId" => create["surfaceId"], "components" => components }) ]
+        unless data_model.empty?
+          messages << message("updateDataModel", { "surfaceId" => create["surfaceId"], "path" => "/", "value" => data_model })
+        end
+        messages
+      end
+
       private
 
-      def message(type, body)
-        { "version" => VERSION, type => body }
+      # A mixin property's key: `@checks` from v1.0, `checks` before.
+      def envelope(name)
+        @v1 ? "@#{name}" : name
+      end
+
+      def v1!(what)
+        return if @v1
+
+        raise ValidationError, "#{what}, which needs A2UI v1.0 or later (target version is #{@version})."
       end
 
       # Runs the block, or while streaming returns nil when it names a
@@ -146,13 +180,17 @@ module A2ui
       def open_scope(node, default_surface_id)
         scope = new_scope(string_arg(node, 0, "surfaceId") || default_surface_id)
         catalog_id = string_arg(node, 1, "catalogId")
-        if catalog_id && catalog_id != @schema.catalog_id
-          raise ValidationError, "Unknown catalog '#{catalog_id}'. Available catalogs: [\"#{@schema.catalog_id}\"]"
+        if catalog_id && @multi
+          raise ValidationError, "surface() names catalog '#{catalog_id}', but a surface names no catalog when several " \
+            "catalogs are active. Remove the catalog from the line and add catalogId only to components and function " \
+            "calls whose name several catalogs define."
         end
+        schema_for(catalog_id) if catalog_id
 
         scope.send_data_model = boolean_kwarg(node, "sendDataModel")
         scope.update = boolean_kwarg(node, "update") || false
         if node.kwargs.key?("extensions")
+          v1!("surface() sets extensions")
           raise ValidationError, "surface() with update=true does not accept extensions." if scope.update
 
           scope.extensions = node.kwargs["extensions"]
@@ -181,12 +219,11 @@ module A2ui
         data_model = {}
         unit.data.each { |pointer, value| set_path(data_model, pointer, value) }
 
-        create = { "surfaceId" => unit.surface_id, "catalogId" => @schema.catalog_id }
+        create = { "surfaceId" => unit.surface_id }
+        create["catalogId"] = @schemas.keys.first unless @multi
         create["sendDataModel"] = unit.send_data_model unless unit.send_data_model.nil?
         create["metadata"] = { "extensions" => unit.extensions } if unit.extensions
-        create["components"] = unit.components
-        create["dataModel"] = data_model unless data_model.empty?
-        [ message("createSurface", create) ]
+        surface_messages(create, unit.components, data_model)
       end
 
       # Components without a root update a surface the renderer already shows.
@@ -263,6 +300,8 @@ module A2ui
       end
 
       def compile_standalone_call(unit)
+        raise ValidationError, "Standalone function calls are not supported in A2UI #{@version}" unless @v1
+
         @call_counter += 1
         node = unit.node
         call_id = "call_#{@call_counter}"
@@ -280,43 +319,75 @@ module A2ui
         end
 
         compiled = compile_value(node, unit.scope ? unit.scope.symbols : {})
-        unless compiled.is_a?(Hash) && compiled.key?("@call")
+        unless compiled.is_a?(Hash) && compiled.key?(@call_key)
           raise ValidationError, "Standalone statement did not compile to a valid function call: #{compiled.inspect}"
         end
 
         message("callRendererFunction", {
           "functionCallId" => call_id,
           "callFunction" => {
-            "catalogId" => compiled["catalogId"] || @schema.catalog_id,
-            "@call" => compiled["@call"],
+            "catalogId" => compiled["catalogId"] || @schemas.keys.first,
+            "@call" => compiled[@call_key],
             "args" => compiled["args"] || {}
           }
         })
       end
 
       def component?(name)
-        @schema.components.key?(name)
+        @schemas.each_value.any? { |schema| schema.components.key?(name) }
       end
 
       def function?(name, catalog_id)
         return true if name.start_with?("@")
-        return catalog_id == @schema.catalog_id && @schema.functions.key?(name) unless catalog_id.nil?
+        return @schemas[catalog_id]&.functions&.key?(name) || false unless catalog_id.nil?
 
-        @schema.functions.key?(name)
+        @schemas.each_value.any? { |schema| schema.functions.key?(name) }
       end
 
-      # @return [String, nil] the catalogId to write on the compiled call
+      def schema_for(catalog_id)
+        @schemas.fetch(catalog_id) do
+          raise ValidationError, "Unknown catalog '#{catalog_id}'. Available catalogs: #{@schemas.keys.inspect}"
+        end
+      end
+
+      # An explicit catalogId wins; otherwise exactly one catalog must define
+      # the name.
+      #
+      # @return [Array(Schema, String)] the catalog the name resolves against,
+      #   and the catalogId to write on what it compiles to, if any
       def resolve(kind, name, catalog_id, target, label)
-        defined = kind == :component ? @schema.components : @schema.functions
+        defined = ->(schema) { (kind == :component ? schema.components : schema.functions).key?(name) }
         unless catalog_id.nil?
           raise ValidationError, "#{target} catalogId must be a string, got: #{catalog_id.inspect}" unless catalog_id.is_a?(String)
-          unless catalog_id == @schema.catalog_id
-            raise ValidationError, "Unknown catalog '#{catalog_id}'. Available catalogs: [\"#{@schema.catalog_id}\"]"
+          unless @v1
+            raise ValidationError, "#{target} sets catalogId, but A2UI #{@version} only allows catalogId on the surface. " \
+              "Per-component and per-function catalogId overrides need A2UI v1.0 or later."
           end
-        end
-        raise ValidationError, "Unknown #{label} '#{name}' not defined in catalog '#{@schema.catalog_id}'." unless defined.key?(name)
+          schema = schema_for(catalog_id)
+          raise ValidationError, "Unknown #{label} '#{name}' not defined in catalog '#{catalog_id}'." unless defined.call(schema)
 
-        catalog_id
+          return [ schema, catalog_id ]
+        end
+
+        matches = @schemas.select { |_, schema| defined.call(schema) }
+        if matches.size > 1
+          raise ValidationError, "#{label.capitalize} '#{name}' is defined in several catalogs: #{matches.keys.inspect}. " \
+            "Name the catalog to use with a catalogId argument."
+        end
+        if matches.empty?
+          where = @multi ? "any catalog: #{@schemas.keys.inspect}" : "catalog '#{@schemas.keys.first}'"
+          raise ValidationError, "Unknown #{label} '#{name}' not defined in #{where}."
+        end
+
+        [ matches.values.first, (matches.keys.first if @multi) ]
+      end
+
+      def with_schema(schema)
+        outer = @schema
+        @schema = schema
+        yield
+      ensure
+        @schema = outer
       end
 
       def component_id(name, node)
@@ -324,7 +395,9 @@ module A2ui
 
         id = node.kwargs["id"]
         raise ValidationError, "Component id must be a non-empty string, got: #{id.inspect}" unless id.is_a?(String) && !id.empty?
-        raise ValidationError, "Component id #{id.inspect} is not a valid UAX 31 identifier." unless id.match?(EXTENSION_KEY)
+        if @v1 && !id.match?(EXTENSION_KEY)
+          raise ValidationError, "Component id #{id.inspect} is not a valid UAX 31 identifier."
+        end
 
         id
       end
@@ -349,7 +422,11 @@ module A2ui
           return if (%w[Event _template].include?(node.name) && catalog_id.nil?) || function?(node.name, catalog_id)
         end
 
-        written_catalog_id = resolve(:component, node.name, catalog_id, "Component '#{node.name}'", "component")
+        schema, written_catalog_id = resolve(:component, node.name, catalog_id, "Component '#{node.name}'", "component")
+        with_schema(schema) { compile_resolved(name, node, kwargs, written_catalog_id, symbols) }
+      end
+
+      def compile_resolved(name, node, kwargs, written_catalog_id, symbols)
         shape = @schema.component(node.name)
         properties = shape.properties
         id = component_id(name, node)
@@ -357,9 +434,9 @@ module A2ui
         extensions = properties.include?("extensions") ? nil : kwargs.delete("extensions")
 
         compiled = { "id" => id, "component" => node.name }
-        compiled["@catalogId"] = written_catalog_id if written_catalog_id
+        compiled[envelope("catalogId")] = written_catalog_id if written_catalog_id
         if extensions
-          compiled["@metadata"] = { "extensions" => compile_extensions(extensions, symbols, "Component '#{node.name}'") }
+          compiled[envelope("metadata")] = { "extensions" => compile_extensions(extensions, symbols, "Component '#{node.name}'") }
         end
 
         positional = properties.include?("checks") && shape.custom_envelope.include?("checks") ? properties : properties - [ "checks" ]
@@ -388,7 +465,7 @@ module A2ui
 
         @active_value_path = value_path
         unless checks.empty?
-          compiled["@checks"] = checks.map do |check|
+          compiled[envelope("checks")] = checks.map do |check|
             condition, message = compile_check(check, symbols)
             { "condition" => condition, "message" => message }
           end
@@ -512,8 +589,8 @@ module A2ui
         return true if ref.is_a?(String) && (ref.include?("DataBinding") || ref.include?("Dynamic"))
 
         props = schema["properties"]
-        direct = [ nil, "object" ].include?(schema["type"]) && props.is_a?(Hash) && props.keys == [ "@path" ] &&
-          schema["required"].is_a?(Array) && schema["required"].include?("@path")
+        direct = [ nil, "object" ].include?(schema["type"]) && props.is_a?(Hash) && props.keys == [ @path_key ] &&
+          schema["required"].is_a?(Array) && schema["required"].include?(@path_key)
         direct || Schema.subschemas(schema).any? { |sub| binding_schema?(sub, seen) }
       end
 
@@ -554,8 +631,8 @@ module A2ui
           catalog_id = arg["catalogId"]
         end
 
-        written_catalog_id = resolve(:function, check.name, catalog_id, "Check '#{check.name}'", "check function")
-        parameters = @schema.function_parameters(check.name)
+        schema, written_catalog_id = resolve(:function, check.name, catalog_id, "Check '#{check.name}'", "check function")
+        parameters = schema.function_parameters(check.name)
         message = "#{check.name.capitalize} check failed"
         compiled = {}
 
@@ -568,8 +645,8 @@ module A2ui
             next
           end
 
-          schema = @schema.function_parameter_schema(check.name, parameter)
-          if arg.is_a?(String) && schema && %w[integer number boolean].include?(schema["type"])
+          slot = schema.function_parameter_schema(check.name, parameter)
+          if arg.is_a?(String) && slot && %w[integer number boolean].include?(slot["type"])
             message = arg
             break
           end
@@ -578,7 +655,7 @@ module A2ui
           compiled[parameter] = compile_value(arg, symbols, action: action)
         end
 
-        condition = { "@call" => check.name }
+        condition = { @call_key => check.name }
         condition["catalogId"] = written_catalog_id if written_catalog_id
         condition["args"] = compiled
         [ condition, message ]
@@ -602,8 +679,12 @@ module A2ui
 
         event = { "name" => args.empty? ? "" : compile_value(args.first, symbols) }
         if node.kwargs.key?("userMessage")
+          unless @v1
+            raise ValidationError, "Event userMessage requires protocol v1.0 or later; the target version #{@version} " \
+              "has no userMessage field."
+          end
           user_message = compile_value(node.kwargs["userMessage"], symbols)
-          unless user_message.is_a?(String) || (user_message.is_a?(Hash) && (user_message.key?("@path") || user_message.key?("@call")))
+          unless user_message.is_a?(String) || (user_message.is_a?(Hash) && (user_message.key?(@path_key) || user_message.key?(@call_key)))
             raise ValidationError, "Event userMessage must be a string, a $path data binding or a function call."
           end
 
@@ -641,7 +722,7 @@ module A2ui
       def compile_value(value, symbols, action: false, parent_id: nil, parent_property: nil, index: nil,
         component_ref: false, list_refs: false, slot: nil)
         case value
-        when Path then { "@path" => value.path }
+        when Path then { @path_key => value.path }
         when Variable then compile_variable(value, symbols, action: action, component_ref: component_ref,
           list_refs: list_refs, slot: slot)
         when Check then compile_check(value, symbols, action: action).first
@@ -697,10 +778,10 @@ module A2ui
         catalog_id = kwargs.delete("catalogId")
         return hoist(node, symbols, parent_id, parent_property, index) if component?(node.name)
 
-        written_catalog_id = resolve(:function, node.name, catalog_id, "Call '#{node.name}'", "function")
-        call = { "@call" => node.name }
+        schema, written_catalog_id = resolve(:function, node.name, catalog_id, "Call '#{node.name}'", "function")
+        call = { @call_key => node.name }
         call["catalogId"] = written_catalog_id if written_catalog_id
-        call["args"] = compile_call_args(node.name, node.args, kwargs, symbols, action)
+        call["args"] = compile_call_args(schema, node.name, node.args, kwargs, symbols, action)
         action ? { "functionCall" => call } : call
       end
 
@@ -710,11 +791,11 @@ module A2ui
         end
 
         path = compile_value(node.args[0], symbols, action: action)
-        unless path.is_a?(Hash) && !path.key?("componentId") && path["@path"].is_a?(String)
+        unless path.is_a?(Hash) && !path.key?("componentId") && path[@path_key].is_a?(String)
           raise ParseError, "The first argument to _template must be a dynamic data binding path (prefixed by $)."
         end
 
-        { "path" => path["@path"], "componentId" => compile_value(node.args[1], symbols, action: action, component_ref: true) }
+        { "path" => path[@path_key], "componentId" => compile_value(node.args[1], symbols, action: action, component_ref: true) }
       end
 
       # An inline component moves out after its parent, as `<parent>_<property>[_<index>]`.
@@ -744,8 +825,8 @@ module A2ui
       def compile_system_call(node, symbols, action)
         kwargs = node.kwargs.dup
         system_function!(node.name, kwargs)
-        args = compile_call_args(node.name, node.args, kwargs, symbols, action)
-        call = { "@call" => node.name }
+        args = compile_call_args(@schema, node.name, node.args, kwargs, symbols, action)
+        call = { @call_key => node.name }
         call["args"] = args unless args.empty?
         action ? { "functionCall" => call } : call
       end
@@ -753,7 +834,7 @@ module A2ui
       def system_function!(name, kwargs)
         unless @schema.system_functions.key?(name)
           names = @schema.system_functions.keys.sort.join(", ")
-          raise ValidationError, "Unknown system function '#{name}' in A2UI #{VERSION}. " \
+          raise ValidationError, "Unknown system function '#{name}' in A2UI #{@version}. " \
             "System functions: #{names.empty? ? 'none' : names}."
         end
         return unless kwargs.key?("catalogId")
@@ -761,8 +842,8 @@ module A2ui
         raise ValidationError, "System function '#{name}' is defined by the protocol, not a catalog, so it takes no catalogId."
       end
 
-      def compile_call_args(name, args, kwargs, symbols, action)
-        parameters = @schema.function_parameters(name)
+      def compile_call_args(schema, name, args, kwargs, symbols, action)
+        parameters = schema.function_parameters(name)
         compiled = {}
         args.each_with_index do |arg, i|
           next if i >= parameters.size || arg.is_a?(Skipped)
@@ -785,6 +866,7 @@ module A2ui
       end
 
       def compile_extensions(raw, symbols, target)
+        v1!("#{target} sets extensions")
         top = resolve_variable(raw, symbols, Set.new)
         raise ValidationError, "#{target} extensions must be a map, got: #{top.inspect}" unless top.is_a?(Hash)
 
@@ -801,7 +883,7 @@ module A2ui
       def resolve_variable(node, symbols, seen)
         while node.is_a?(Variable)
           raise ValidationError, "Variable '#{node.name}' refers to itself." unless seen.add?(node.name)
-          raise UndefinedVariable, "Undefined variable '#{node.name}' in #{VERSION} expression." unless symbols.key?(node.name)
+          raise UndefinedVariable, "Undefined variable '#{node.name}' in #{@version} expression." unless symbols.key?(node.name)
 
           node = symbols[node.name]
         end

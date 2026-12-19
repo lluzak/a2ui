@@ -67,6 +67,9 @@ Later, when needed:
 - **Direct JSON backlog**: the 42 cases listed in `spec/conformance_spec.rb`
   (no-block replies, missing opening tag recovery, PayloadFixer repairs,
   callRendererFunction checks).
+- **Renderer and several catalogs**: `A2ui::Renderer` gives a surface one
+  catalog, so it cannot draw a surface whose components name different ones.
+  The agent half can write, validate and stream such a surface.
 - **Newer rules upstream**: upstream's rules now let the model answer in
   plain text when no UI is needed, and teach `update=true` and `_` for skipped
   arguments. They arrive with the next `rake specification:refresh`, along with
@@ -98,3 +101,7 @@ Later, when needed:
 - [x] 10. Streaming (`express/response_streaming.yaml`: all 47 pass). Each
   chunk recompiles the complete statements and sends what changed, rather
   than porting upstream's scope session and renderer state
+- [x] 11. v0.9.1, several catalogs, function pruning and message allowlists.
+  The backlog has no reason left that is about Express alone; its Express
+  cases wait on the response lexer and the validator, as Direct JSON's do.
+  Upstream's v0.9 fixtures run as v0.9.1, the one earlier version we carry

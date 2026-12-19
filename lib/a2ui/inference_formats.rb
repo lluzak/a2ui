@@ -115,20 +115,20 @@ module A2ui
         prompt(catalog).signatures
       end
 
-      # @return [String] the catalog's examples, written as Express
+      # @return [String] the catalogs' examples, written as Express
       def examples(catalog, validate: false)
-        prompt(catalog).examples(catalog.load_examples(validate: validate))
+        prompt(catalog).examples(validate: validate)
       end
 
       # @param raw [String] the contents of one block
-      # @param catalog [Catalog]
+      # @param catalog [Catalog, Array<Catalog>]
       # @return [Array<Hash>]
       def compile(raw, catalog:)
         A2ui::Express::Compiler.new(catalog).compile(raw)
       end
 
       # @param messages [Array<Hash>]
-      # @param catalog [Catalog]
+      # @param catalog [Catalog, Array<Catalog>]
       # @return [String]
       def decompile(messages, catalog:)
         A2ui::Express::Decompiler.new(catalog).decompile(messages)

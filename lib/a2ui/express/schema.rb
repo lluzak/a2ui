@@ -16,10 +16,27 @@ module A2ui
 
       Component = Struct.new(:properties, :required, :checkable, :custom_envelope, :enums)
 
-      attr_reader :catalog_id, :components, :functions, :system_functions
+      attr_reader :catalog, :catalog_id, :components, :functions, :system_functions
+
+      # @param catalogs [Catalog, Array<Catalog>]
+      # @return [Hash{String => Schema}] by catalog id, in catalog order
+      # @raise [CatalogError] when Express cannot work across them
+      def self.all(catalogs)
+        catalogs = catalogs.is_a?(Array) ? catalogs : [ catalogs ]
+        raise CatalogError, "Express needs at least one catalog." if catalogs.empty?
+
+        versions = catalogs.map(&:version).uniq
+        raise CatalogError, "The catalogs target different A2UI versions: #{versions.join(', ')}." if versions.size > 1
+        if catalogs.size > 1 && versions.first != Constants::VERSION_1_0
+          raise CatalogError, "Several catalogs need A2UI v1.0 or later, but the target version is #{versions.first}."
+        end
+
+        catalogs.to_h { |catalog| [ catalog.catalog_id, new(catalog) ] }
+      end
 
       # @param catalog [Catalog]
       def initialize(catalog)
+        @catalog = catalog
         @catalog_id = catalog.catalog_id
         @document = catalog.catalog_schema
         @common_defs = catalog.common_types_schema.is_a?(Hash) ? catalog.common_types_schema["$defs"] || {} : {}
@@ -63,6 +80,14 @@ module A2ui
         sub = props[key]
         schema["required"].include?(key) && sub.is_a?(Hash) &&
           (sub.key?("$ref") || sub["type"] == "object" || sub["properties"].is_a?(Hash) || COMBINATORS.any? { |k| sub.key?(k) })
+      end
+
+      def specification
+        catalog.specification
+      end
+
+      def v1?
+        catalog.version == Constants::VERSION_1_0
       end
 
       def component(name)

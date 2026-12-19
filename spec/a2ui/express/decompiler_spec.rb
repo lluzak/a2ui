@@ -44,4 +44,24 @@ RSpec.describe A2ui::Express::Decompiler do
 
     expect(decompiler.decompile(messages)).to eq(%(surface("s")\n$/form/time = "18:00"\nroot = Text($/form/time)))
   end
+
+  it "writes a catalogId only where the name alone would not find the catalog" do
+    both = [ catalog, charts_catalog ]
+    messages = A2ui::Express::Compiler.new(both).compile(%(root = Column([Text(percent(0.5)), Gauge(0.5)])))
+    written = described_class.new(both).decompile(messages)
+
+    expect(written).not_to include("catalogId")
+    expect(A2ui::Express::Compiler.new(both).compile(written)).to eq(messages)
+  end
+
+  it "writes v0.9.1 messages, ids that are not identifiers included" do
+    old = A2ui.format(version: "0.9.1").default_catalog
+    messages = [ { "version" => "v0.9.1", "updateComponents" => { "surfaceId" => "s", "components" => [
+      { "id" => "title-1", "component" => "Text", "text" => { "path" => "/title" } }
+    ] } } ]
+    written = described_class.new(old).decompile(messages)
+
+    expect(written).to eq(%(surface("s")\ntitle_1 = Text($/title, id="title-1")))
+    expect(A2ui::Express::Compiler.new(old).compile(written)).to eq(messages)
+  end
 end
