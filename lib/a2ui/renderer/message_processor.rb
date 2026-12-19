@@ -43,10 +43,18 @@ module A2ui
       # @param messages [Array<Hash>, Hash] one message or a list of them
       # @return [Array<Surface>] the surfaces the messages touched, in order,
       #   without repeats
+      # @raise [Error] leaving behind no surface the failed list created, so an
+      #   agent told of the failure can send the whole payload again
       def process(messages)
         list = messages.is_a?(Array) ? messages : [ messages ]
+        before = surfaces.dup
 
         list.filter_map { |message| apply(message) }.uniq
+      rescue Error
+        # ponytail: restores which surfaces exist, not what an update did to one
+        # that already did; snapshot the surfaces themselves if that matters.
+        @surfaces = before
+        raise
       end
 
       # @param surface_id [String]

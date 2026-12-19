@@ -18,7 +18,8 @@ module A2ui
     #   event = A2ui::ClientEvent.validation_failed(error, surface_id: "s1")
     #   A2ui::ClientEvent::Error.new(event).to_prompt
     #
-    # @param error [ValidationError] carrying the details of what failed
+    # @param error [ValidationError, CompilationError] what failed; only a
+    #   ValidationError knows which field
     # @param surface_id [String] the surface the payload was for
     # @param version [String] protocol version
     # @return [Hash] a renderer-to-agent error message
@@ -28,7 +29,7 @@ module A2ui
         Constants::ERROR_KEY => {
           "code" => "VALIDATION_FAILED",
           "surfaceId" => surface_id,
-          "path" => pointer_to(error.details.first),
+          "path" => pointer_to(error.respond_to?(:details) ? error.details.first : nil),
           "message" => error.message
         }
       }

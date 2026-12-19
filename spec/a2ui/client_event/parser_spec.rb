@@ -215,5 +215,11 @@ RSpec.describe A2ui::ClientEvent::Parser do
 
       expect(A2ui::ClientEvent.validation_failed(bare, surface_id: "s1")["error"]["path"]).to eq("/")
     end
+
+    it "takes a payload that failed to compile, which names no field" do
+      event = A2ui::ClientEvent.validation_failed(A2ui::CompilationError.new("bad argument", raw_content: ""), surface_id: "s1")
+
+      expect(event["error"]).to include("path" => "/", "message" => "bad argument")
+    end
   end
 end

@@ -124,6 +124,12 @@ RSpec.describe A2ui::Renderer::MessageProcessor do
         .to raise_error(A2ui::StateError, /already exists/)
     end
 
+    it "forgets a surface created by a list that then fails" do
+      expect { processor.process([ create_surface, create_surface ]) }.to raise_error(A2ui::StateError)
+
+      expect(processor.surface("s1")).to be_nil
+    end
+
     it "rejects updating a surface that was never created" do
       expect { processor.process([ update_components(text_root) ]) }
         .to raise_error(A2ui::StateError, /must be created before it can be updated/)
