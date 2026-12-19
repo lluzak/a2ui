@@ -18,21 +18,6 @@ RSpec.describe "A2UI conformance" do
   # Cases we do not meet yet, with the reason. They run as pending, so one
   # that starts passing fails until it comes off this list.
   backlog = {
-    "PayloadFixer does not repair raw newlines, backticks or typographic quotes as upstream does" => %w[
-      test_compile_json_crlf_in_prose_handled_uniformly
-      test_compile_json_inline_backticks_stripped
-      test_compile_json_newline_in_cjk_text_kept
-      test_compile_json_newline_in_component_and_envelope_identifiers_stripped
-      test_compile_json_newline_in_create_surface_data_model_preserved
-      test_compile_json_newline_in_data_model_value_preserved
-      test_compile_json_newline_in_id_stripped
-      test_compile_json_newline_in_key_stripped
-      test_compile_json_newline_in_prose_kept
-      test_compile_json_preserves_typographic_quotes_in_strings
-    ],
-    "a number beyond a double is not a ParseError" => %w[
-      test_compile_json_number_out_of_range_is_a_parse_error
-    ],
     "the validator does not check callRendererFunction against the catalog and surfaces" => %w[
       test_compile_json_call_renderer_function_catalog_not_held_is_a_validation_error
       test_compile_json_call_renderer_function_nested_call_extra_field_is_a_validation_error

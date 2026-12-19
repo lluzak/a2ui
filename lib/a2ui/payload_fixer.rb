@@ -3,14 +3,19 @@
 require "json"
 
 module A2ui
-  # Parses a model's JSON, forgiving the mistakes models actually make.
-  #
-  # Two of them come up often enough to be worth handling rather than
-  # bouncing back for a retry: curly quotes picked up from prose, and a
-  # trailing comma before a closing bracket. Anything else is a real parse
-  # failure and is reported as one.
+  # Parses a model's JSON, forgiving the mistakes models actually make: a
+  # trailing comma, a raw line break or tab inside a string, backticks left
+  # around the payload, and curly quotes where JSON wants straight ones.
+  # Anything else is a real parse failure and is reported as one.
   module PayloadFixer
     SMART_QUOTES = { "“" => '"', "”" => '"', "‘" => "'", "’" => "'" }.freeze
+
+    # A model wrapping a long line breaks these mid-word. Nothing they name
+    # holds a line break, so one is dropped rather than kept as content.
+    IDENTIFIER_KEYS = %w[id component child surfaceId catalogId @catalogId componentId].freeze
+
+    # Where a message carries the application's data, by the key above it.
+    DATA_KEYS = { "updateDataModel" => "value", "createSurface" => "dataModel" }.freeze
 
     module_function
 
@@ -18,20 +23,31 @@ module A2ui
     # @return [Array<Hash>] the messages, always as a list
     # @raise [ParseError] when the payload cannot be parsed even after fixes
     def parse(payload)
-      normalized = normalize_smart_quotes(payload)
+      text = payload.strip.gsub(/\A`+|`+\z/, "").strip
+
+      tidy(wrap(read(text)))
+    end
+
+    # Curly quotes are straightened only when the text does not parse as it
+    # is, so one inside a string of valid JSON stays the model's content.
+    #
+    # @api private
+    def read(text)
+      lenient(text)
+    rescue JSON::ParserError => e
+      straight = normalize_smart_quotes(text)
+      raise ParseError, "Failed to parse A2UI JSON: #{e.message}" if straight == text
 
       begin
-        wrap(JSON.parse(normalized))
-      rescue JSON::ParserError => e
-        repaired = remove_trailing_commas(normalized)
-        raise ParseError, "Failed to parse A2UI JSON: #{e.message}" if repaired == normalized
-
-        begin
-          wrap(JSON.parse(repaired))
-        rescue JSON::ParserError => retry_error
-          raise ParseError, "Failed to parse A2UI JSON: #{retry_error.message}"
-        end
+        lenient(straight)
+      rescue JSON::ParserError => retry_error
+        raise ParseError, "Failed to parse A2UI JSON: #{retry_error.message}"
       end
+    end
+
+    # @api private
+    def lenient(text)
+      JSON.parse(text, allow_trailing_comma: true, allow_control_characters: true)
     end
 
     # @api private
@@ -49,46 +65,42 @@ module A2ui
       json_string.gsub(/[“”‘’]/) { |quote| SMART_QUOTES.fetch(quote) }
     end
 
-    # Drops commas that sit immediately before a closing bracket. The scan is
-    # string-aware: a comma inside a string value is part of the text, and
-    # rewriting it would quietly corrupt the model's content rather than fix
-    # its syntax.
+    # Drops line breaks from keys and identifiers outside the data model, and
+    # refuses a number JSON could not write back out, such as 1e400.
     #
     # @api private
-    def remove_trailing_commas(json_string)
-      characters = json_string.chars
-      repaired = +""
-      in_string = false
-      escaped = false
+    def tidy(value, parent: nil, data: false)
+      case value
+      when Array
+        value.map { |item| tidy(item, data: data) }
+      when Hash
+        value.to_h do |key, child|
+          key = unbroken(key) unless data
+          inside = data || DATA_KEYS[parent] == key
 
-      characters.each_with_index do |character, index|
-        if in_string
-          repaired << character
-          if escaped
-            escaped = false
-          elsif character == "\\"
-            escaped = true
-          elsif character == '"'
-            in_string = false
-          end
-          next
+          [ key, tidy_property(key, child, data: inside) ]
         end
+      when Float
+        raise ParseError, "Failed to parse A2UI JSON: a number is out of range." unless value.finite?
 
-        in_string = true if character == '"'
-        next if character == "," && closes_next?(characters, index)
-
-        repaired << character
+        value
+      else
+        value
       end
-
-      repaired
     end
 
     # @api private
-    def closes_next?(characters, index)
-      cursor = index + 1
-      cursor += 1 while cursor < characters.length && characters[cursor].match?(/\s/)
+    def tidy_property(key, value, data:)
+      return tidy(value, parent: key, data: data) if data
+      return unbroken(value) if value.is_a?(String) && IDENTIFIER_KEYS.include?(key)
+      return value.map { |item| item.is_a?(String) ? unbroken(item) : tidy(item) } if key == "children" && value.is_a?(Array)
 
-      cursor < characters.length && [ "]", "}" ].include?(characters[cursor])
+      tidy(value, parent: key)
+    end
+
+    # @api private
+    def unbroken(string)
+      string.delete("\r\n")
     end
   end
 end
