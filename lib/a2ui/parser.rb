@@ -34,12 +34,11 @@ module A2ui
     # @param complete [Boolean] require the block to be closed
     # @return [Boolean] whether the content contains an A2UI block
     def a2ui?(content, complete: false)
-      return false unless content.to_s.include?(inference.open_tag)
-
-      complete ? content.include?(inference.close_tag) : true
+      unwrap(content).any? { |part| part.a2ui? && (!complete || part.final?) }
     end
 
-    # Splits a response and compiles every A2UI block in it.
+    # Splits a response and compiles every A2UI block in it. A reply with no
+    # block is the model answering in text, and comes back as that text.
     #
     # @param content [String]
     # @param validate [Boolean] check each block against the catalog
@@ -53,6 +52,9 @@ module A2ui
       parts.each do |part|
         if part.raw
           begin
+            raise ParseError, "A2UI block was not closed with #{inference.close_tag}." unless part.final?
+            raise ParseError, "A2UI block is empty." if part.raw.empty?
+
             part.messages = compile(part.raw, validate: validate)
           rescue Error => e
             raise CompilationError.new(e.message, raw_content: part.raw, partial_results: compiled)
@@ -68,23 +70,20 @@ module A2ui
     # Splits a response into parts without parsing the blocks.
     #
     # @param content [String]
-    # @return [Array<ResponsePart>]
-    # @raise [ParseError] when there is no complete A2UI block to find
+    # @return [Array<ResponsePart>] a block the response ended inside comes
+    #   back with `final?` false
     def unwrap(content)
-      parts = @lexer.tokenize(content.to_s)
-      blocks = parts.select(&:a2ui?)
+      @lexer.tokenize(content.to_s)
+    end
 
-      if blocks.empty?
-        raise ParseError,
-          "No A2UI block found: expected #{inference.open_tag} ... #{inference.close_tag} in the response."
-      end
-
-      blocks.each do |block|
-        raise ParseError, "A2UI block was not closed with #{inference.close_tag}." unless block.final?
-        raise ParseError, "A2UI block is empty." if block.raw.empty?
-      end
-
-      parts
+    # The inverse of #unwrap: text and raw blocks as one response.
+    #
+    # @param parts [Array<ResponsePart>]
+    # @return [String]
+    def wrap(parts)
+      parts.flat_map { |part|
+        [ (part.text if part.text?), (tagged(part.raw) if part.raw) ]
+      }.compact.join("\n")
     end
 
     # @param raw [String] the contents of one A2UI block
@@ -109,10 +108,14 @@ module A2ui
     def decompile(messages)
       payload = messages.is_a?(Array) ? messages : [ messages ]
 
-      "#{inference.open_tag}\n#{inference.decompile(payload, catalog: target)}\n#{inference.close_tag}"
+      tagged(inference.decompile(payload, catalog: target))
     end
 
     private
+
+    def tagged(raw)
+      "#{inference.open_tag}\n#{raw}\n#{inference.close_tag}"
+    end
 
     def target
       catalogs.one? ? catalog : catalogs

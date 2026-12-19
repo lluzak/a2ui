@@ -121,17 +121,23 @@ RSpec.describe A2ui::Parser do
       expect(parser.parse("#{open_tag}#{raw}#{close_tag}").first.messages).to eq(messages)
     end
 
-    it "raises when the response contains no block" do
-      expect { parser.parse("no ui here") }.to raise_error(A2ui::ParseError, /No A2UI block found/)
+    it "returns a reply with no block as its text" do
+      expect(parser.parse("no ui here")).to eq([ A2ui::ResponsePart.new(text: "no ui here") ])
+    end
+
+    it "recovers a payload whose opening tag is missing" do
+      response = "Here you go.\n```json\n#{JSON.generate(messages)}\n#{close_tag}\n```"
+
+      expect(parser.parse(response)).to eq([ A2ui::ResponsePart.new(text: "Here you go.", raw: JSON.generate(messages), messages: messages) ])
     end
 
     it "raises when a block is never closed" do
       expect { parser.parse("#{open_tag}#{JSON.generate(messages)}") }
-        .to raise_error(A2ui::ParseError, /was not closed/)
+        .to raise_error(A2ui::CompilationError, /was not closed/)
     end
 
     it "raises when a block is empty" do
-      expect { parser.parse("#{open_tag}#{close_tag}") }.to raise_error(A2ui::ParseError, /is empty/)
+      expect { parser.parse("#{open_tag}#{close_tag}") }.to raise_error(A2ui::CompilationError, /is empty/)
     end
 
     it "reports invalid JSON as a compilation error" do

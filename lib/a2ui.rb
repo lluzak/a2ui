@@ -76,11 +76,9 @@ module A2ui
     # @param format [Format] whose tags mark the blocks
     # @return [String]
     def prose_in(content, format: default_format)
-      inference = format.inference
-      return content.to_s unless content.is_a?(String) && content.include?(inference.open_tag)
+      return content.to_s unless content.is_a?(String)
 
-      BlockLexer.for(inference)
-        .tokenize(content).map(&:text).join(" ").strip
+      BlockLexer.for(format.inference).tokenize(content).map(&:text).join(" ").strip
     end
 
     # The A2UI capabilities a client sent in request metadata, for

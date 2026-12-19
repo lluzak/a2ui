@@ -100,6 +100,11 @@ module A2ui
         }mx
       end
 
+      # The line an untagged payload starts on: a surface call or an assignment.
+      def payload_start
+        %r{^[ \t]*(?:surface\s*\(|deleteSurface\s*\(|\$[a-zA-Z0-9_/]*\s*=(?!=)|[a-zA-Z_][a-zA-Z0-9_]*\s*=(?!=))}
+      end
+
       # @return [String] the grammar rules and the protocol's system functions
       def workflow_rules(catalog)
         prompt(catalog).rules
