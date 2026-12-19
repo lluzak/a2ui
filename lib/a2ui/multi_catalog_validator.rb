@@ -27,12 +27,14 @@ module A2ui
     end
 
     # @param payload [Array<Hash>, Hash]
+    # @param surfaces [Hash{String => String}] the catalog id of each surface
+    #   an earlier payload created, when the caller knows it
     # @raise [ValidationError]
     # @return [Array<Hash>]
-    def validate!(payload, allow_dangling_references: false, allow_missing_root: false)
+    def validate!(payload, allow_dangling_references: false, allow_missing_root: false, surfaces: {})
       messages = payload.is_a?(Array) ? payload : [ payload ]
       @calls.check!(messages)
-      surfaces = {}
+      surfaces = surfaces.dup
       details = messages.each_with_index.flat_map { |message, index| message_details(message, index, surfaces) }
       raise ValidationError.new("A2UI validation failed: #{details.first.message}", details: details) if details.any?
 

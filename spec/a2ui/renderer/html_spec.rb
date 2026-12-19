@@ -306,6 +306,39 @@ RSpec.describe A2ui::Renderer::Html do
     end
   end
 
+  describe "components from several catalogs" do
+    let(:catalog) { A2ui::CatalogConfig.bundled(version: "1.0").build(version: "1.0") }
+    let(:processor) { A2ui::Renderer::MessageProcessor.new(catalogs: [ catalog, charts_catalog ], validate: false) }
+    let(:chart) do
+      Class.new(A2ui::Renderer::Html::Component) do
+        def render = tag.figure(text_property("caption"), **base_attributes)
+      end
+    end
+    let(:renderer) do
+      described_class.new(surface: surface, components: described_class.default_components.merge("Chart" => chart))
+    end
+
+    def draw(catalog_id)
+      components = [ { "id" => "root", "component" => "Chart", "@catalogId" => catalog_id, "values" => [ 1 ],
+                       "caption" => { "@path" => "/title" } } ]
+      processor.process({ "version" => "1.0", "createSurface" => {
+        "surfaceId" => "s1", "catalogId" => catalog.catalog_id, "dataModel" => { "title" => "Sales" }, "components" => components
+      } })
+    end
+
+    it "binds a component by the catalog it names" do
+      draw(charts_catalog.catalog_id)
+
+      expect(html).to include("Sales")
+    end
+
+    it "says so in place when a component names a catalog the surface does not hold" do
+      draw("elsewhere")
+
+      expect(html).to include("Unknown component: Chart")
+    end
+  end
+
   describe "replacing the components" do
     let(:branded) do
       Class.new(A2ui::Renderer::Html::Component) do

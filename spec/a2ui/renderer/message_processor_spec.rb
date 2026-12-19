@@ -288,6 +288,34 @@ RSpec.describe A2ui::Renderer::MessageProcessor do
     end
   end
 
+  describe "a surface drawing on several catalogs (v1.0)" do
+    subject(:processor) { described_class.new(catalogs: [ basic, charts_catalog ]) }
+
+    let(:basic) { A2ui::CatalogConfig.bundled(version: "1.0").build(version: "1.0") }
+    let(:gauge) { { "id" => "gauge", "component" => "Gauge", "@catalogId" => charts_catalog.catalog_id, "value" => 0.5 } }
+
+    def create(*components)
+      { "version" => "1.0", "createSurface" => { "surfaceId" => "s1", "catalogId" => basic.catalog_id, "components" => components } }
+    end
+
+    it "checks each component against the catalog it names" do
+      processor.process(create({ "id" => "root", "component" => "Column", "children" => [ "gauge" ] }, gauge))
+
+      expect(processor.surface("s1").component("gauge").type).to eq("Gauge")
+    end
+
+    it "does the same for an update to a surface created earlier" do
+      processor.process(create({ "id" => "root", "component" => "Column", "children" => [ "gauge" ] }))
+      processor.process({ "version" => "1.0", "updateComponents" => { "surfaceId" => "s1", "components" => [ gauge ] } })
+
+      expect(processor.surface("s1").component("gauge").properties["value"]).to eq(0.5)
+    end
+
+    it "rejects a component its own catalog does not accept" do
+      expect { processor.process(create(gauge.merge("id" => "root", "value" => "half"))) }.to raise_error(A2ui::ValidationError)
+    end
+  end
+
   describe "the bundled examples" do
     it "renders every example the specification ships to surface state" do
       failures = catalog.example_paths.filter_map do |path|

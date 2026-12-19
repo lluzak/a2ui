@@ -66,6 +66,7 @@ module A2ui
         @field_scope = field_scope
         @action_scope = action_scope
         @binder = PropertyBinder.new(catalog: surface.catalog, functions: functions)
+        @binders = { surface.catalog.catalog_id => @binder }
       end
 
       # @return [ActiveSupport::SafeBuffer] the surface, root first
@@ -91,8 +92,11 @@ module A2ui
         component = surface.component(component_id)
         return placeholder(component_id) if component.nil?
 
+        # ponytail: renderers are found by name alone, so a name two catalogs
+        # define draws the same way; key them by catalog if that ever differs.
         renderer = components[component.type]
-        return unknown(component) if renderer.nil?
+        binder = binder_for(component)
+        return unknown(component) if renderer.nil? || binder.nil?
 
         renderer.new(
           html: self,
@@ -122,6 +126,14 @@ module A2ui
       end
 
       private
+
+      # A component binds by its own catalog, which says how its properties
+      # behave. Nil when it names a catalog this surface does not hold.
+      def binder_for(component)
+        catalog = surface.catalog_for(component) or return nil
+
+        @binders[catalog.catalog_id] ||= PropertyBinder.new(catalog: catalog, functions: functions)
+      end
 
       # A component the agent has referenced but not sent yet. Streaming makes
       # this the normal case, not an error.

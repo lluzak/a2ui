@@ -110,9 +110,29 @@ module A2ui
       def validate!(message, key)
         return unless @validate
 
-        catalog_for_message(message, key)
-          &.validator
-          &.validate!(message, allow_dangling_references: true, allow_missing_root: true)
+        home = catalog_for_message(message, key) or return
+        options = { allow_dangling_references: true, allow_missing_root: true }
+        return home.validator.validate!(message, **options) unless mixed?(message[key])
+
+        surface_id = message[key][Constants::SURFACE_ID_KEY]
+        several(home).validate!(message, surfaces: { surface_id => home.catalog_id }, **options)
+      end
+
+      # Whether a component names its own catalog, which only v1.0 allows.
+      def mixed?(body)
+        components = body["components"]
+
+        components.is_a?(Array) && components.any? { |component| component.is_a?(Hash) && component.key?("@catalogId") }
+      end
+
+      def several(home)
+        (@several ||= {})[home.catalog_id] ||= MultiCatalogValidator.new(alongside(home))
+      end
+
+      # The catalogs of one protocol version, which is as far as one surface
+      # can draw: the surface's own first.
+      def alongside(home)
+        [ home ] + catalogs.select { |candidate| candidate.version == home.version && candidate != home }
       end
 
       # A message is checked against the catalog of the surface it addresses,
@@ -137,9 +157,11 @@ module A2ui
           raise StateError, "Surface #{surface_id.inspect} already exists; delete it before creating it again."
         end
 
+        home = catalog(body[Constants::CATALOG_ID_KEY] || catalogs.first&.catalog_id)
         created = Surface.new(
           id: surface_id,
-          catalog: catalog(body[Constants::CATALOG_ID_KEY] || catalogs.first&.catalog_id),
+          catalog: home,
+          catalogs: alongside(home),
           theme: body["theme"],
           send_data_model: body["sendDataModel"] || false
         )
