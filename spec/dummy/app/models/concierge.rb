@@ -6,7 +6,7 @@
 module Concierge
   # Cheap on purpose: the demo runs a lot of turns, and what it proves is the
   # protocol, not the model. Override with A2UI_MODEL for a stronger one.
-  MODEL = ENV.fetch("A2UI_MODEL", "anthropic/claude-haiku-5.5")
+  MODEL = ENV.fetch("A2UI_MODEL", "deepseek/deepseek-v4.1-flash")
   PROVIDER = ENV.fetch("A2UI_PROVIDER", "openrouter").to_sym
 
   TOOLS = [ Tools::FindRestaurants, Tools::BookTable ].freeze

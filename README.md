@@ -151,7 +151,7 @@ bin/dummy
 `/` is a chat with a [RubyLLM](https://rubyllm.com) agent that answers in surfaces
 and calls tools when you submit one; `/gallery` draws every example the
 specification ships. `A2UI_MODEL` picks another model (OpenRouter ids,
-`anthropic/claude-haiku-5.5` by default). `A2UI_INFERENCE=json` has the model write
+`deepseek/deepseek-v4.1-flash` by default). `A2UI_INFERENCE=json` has the model write
 JSON instead of Express, and `A2UI_VERSION=0.9.1` runs the demo on the earlier
 protocol version.
 
