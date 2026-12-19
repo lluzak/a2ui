@@ -114,9 +114,6 @@ module A2ui
 
     # The renderer resolves the arguments as dynamic values, so every object
     # in them is a binding, a call or data, at any depth.
-    #
-    # ponytail: a nested call's arguments are not checked against its
-    # function's schema; validate them per function if a catalog needs it.
     def arguments!(value, home, subject)
       case value
       when Array then value.each { |item| arguments!(item, home, subject) }
@@ -147,8 +144,19 @@ module A2ui
 
       candidates = [ call.key?("catalogId") ? held(call["catalogId"], where) : home ].compact
       candidates = declaring(name) if candidates.empty?
-      refusals = (candidates.empty? ? @catalogs.first(1) : candidates).map { |catalog| refusal(catalog, name) }
+      refusals = (candidates.empty? ? @catalogs.first(1) : candidates).map { |catalog| refusal(catalog, name) || mismatch(catalog, call) }
       raise ValidationError, "#{where}, which #{refusals.first}." if refusals.all?
+    end
+
+    # An untyped argument is the one place the schema does not follow a call.
+    #
+    # ponytail: checked as its own catalog defines it, so a call nested deeper
+    # still that names another catalog's function is refused; check against
+    # the catalogs' functions merged if a host needs that.
+    def mismatch(catalog, call)
+      error = catalog.validator.call_errors(call).first
+
+      "does not match its arguments: #{error}" if error
     end
 
     def system_call!(call, where)

@@ -8,7 +8,14 @@ RSpec.describe A2ui::CallChecker do
   let(:catalog) do
     basic = A2ui::CatalogConfig.bundled(version: "1.0").build(version: "1.0")
     schema = JSON.parse(JSON.generate(basic.catalog_schema))
-    schema["functions"]["greet"] = { "type" => "object", "allowedCallers" => "agentOnly" }
+    schema["functions"]["greet"] = {
+      "type" => "object", "allowedCallers" => "agentOnly",
+      "properties" => {
+        "@call" => { "const" => "greet" },
+        "args" => { "type" => "object", "properties" => { "name" => {} }, "unevaluatedProperties" => false }
+      },
+      "required" => [ "@call", "args" ]
+    }
 
     A2ui::Catalog.new(version: "1.0", name: "greeting", catalog_schema: schema,
       message_schema: basic.message_schema, common_types_schema: basic.common_types_schema)
@@ -45,6 +52,14 @@ RSpec.describe A2ui::CallChecker do
 
     expect { checker.check!([ call("greet", { "name" => [ nested ] }) ]) }
       .to raise_error(A2ui::ValidationError, /holds a call to "formatString"/)
+  end
+
+  it "checks a nested call's arguments against its function, where the schema leaves the argument untyped" do
+    nested = ->(args) { call("greet", { "name" => { "@call" => "greet", "args" => args } }) }
+
+    expect { checker.check!([ nested.call({ "name" => "Ada" }) ]) }.not_to raise_error
+    expect { checker.check!([ nested.call({ "volume" => 11 }) ]) }
+      .to raise_error(A2ui::ValidationError, /does not match its arguments.*volume/)
   end
 
   it "refuses @index, which has no value outside a list template" do

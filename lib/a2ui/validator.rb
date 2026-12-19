@@ -69,6 +69,20 @@ module A2ui
       validate(payload, **options).empty?
     end
 
+    # @param call [Hash] a function call, as it is written in a payload
+    # @return [Array<String>] where it departs from its function's schema;
+    #   empty when it matches, or when the catalog has no such function
+    def call_errors(call)
+      name = call[catalog.specification.call_key]
+      return [] unless (catalog.catalog_schema["functions"] || {}).key?(name)
+
+      schemer = @schemers["function #{name}"] ||= JSONSchemer.schema(
+        { "$schema" => JSON_SCHEMA_DRAFT, "$ref" => "#{URI.join(message_schema_id, 'catalog.json')}#/functions/#{name}" },
+        ref_resolver: ref_resolver
+      )
+      schemer.validate(call).map { |error| error["error"] }
+    end
+
     # Maps each message key ("createSurface") to the schema definition that
     # describes it ("CreateSurfaceMessage").
     #
