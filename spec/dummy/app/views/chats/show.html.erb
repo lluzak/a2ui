@@ -6,8 +6,6 @@
       <dd class="status <%= "status--idle" unless conversation.agent.live? %>"><%= conversation.agent.live? ? "Live" : "replaying an example" %></dd>
       <dt>Model</dt>
       <dd class="mono"><%= Concierge::MODEL %></dd>
-      <dt>Writes</dt>
-      <dd><%= DemoCatalog::INFERENCE == "json" ? "JSON" : "Express" %></dd>
       <dt>Protocol</dt>
       <dd>A2UI v<%= DemoCatalog::VERSION %></dd>
     </dl>
@@ -15,6 +13,8 @@
       <p class="failure"><%= conversation.agent.failure %></p>
     <% end %>
   </div>
+
+  <%= render "spend", conversation: conversation %>
 
   <div class="rail__actions">
     <%= form_with url: chat_path, method: :delete do %>
@@ -30,6 +30,13 @@
 <div class="column">
   <%= turbo_stream_from conversation.id %>
   <%= render "conversation", conversation: conversation %>
+  <%# Keeps the newest turn in view as broadcasts replace the conversation. %>
+  <script type="module">
+    const calm = matchMedia("(prefers-reduced-motion: reduce)")
+    const follow = () => scrollTo({ top: document.documentElement.scrollHeight, behavior: calm.matches ? "auto" : "smooth" })
+    new MutationObserver(follow).observe(document.querySelector(".column"), { childList: true, subtree: true })
+    addEventListener("turbo:submit-end", (event) => event.target.closest(".composer") && event.target.reset())
+  </script>
 
   <div class="composer">
     <%= form_with url: chat_messages_path, method: :post, data: { turbo_frame: "conversation" } do %>

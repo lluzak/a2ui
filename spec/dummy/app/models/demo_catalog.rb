@@ -43,5 +43,10 @@ module DemoCatalog
     A2ui.format(version: version, catalogs: [ config(version) ], inference: inference)
   end
 
-  FORMAT = format
+  # One format per inference, built once: a conversation can switch between
+  # them to compare what each costs.
+  FORMATS = Hash.new { |formats, inference| formats[inference] = format(inference: inference) }
+  INFERENCES = %w[express json].freeze
+
+  FORMAT = FORMATS[INFERENCE]
 end

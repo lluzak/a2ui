@@ -50,7 +50,7 @@
           </div>
           <div class="sheet__source">
             <div>
-              <h3 class="eyebrow">Written by the agent · <%= DemoCatalog::INFERENCE %></h3>
+              <h3 class="eyebrow">Written by the agent · <%= conversation.written_in(surface.id) %></h3>
               <pre><%= conversation.source_for(surface.id).join("\n\n") %></pre>
             </div>
             <div>

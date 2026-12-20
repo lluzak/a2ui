@@ -7,7 +7,17 @@ class Conversation
   STORE = {}
   Turn = Struct.new(:role, :text, :at, :surface_ids)
 
-  attr_reader :turns, :agent, :id
+  # What the agent has cost while answering in one inference format.
+  Tally = Struct.new(:calls, :input, :output, :cost) do
+    def add(usage)
+      self.calls += 1
+      self.input += usage.input
+      self.output += usage.output
+      self.cost += usage.cost.to_f
+    end
+  end
+
+  attr_reader :turns, :agent, :id, :inference, :spend
   attr_accessor :thinking
 
   def self.[](id)
@@ -18,9 +28,12 @@ class Conversation
     STORE.delete(id)
   end
 
-  def initialize(id = SecureRandom.uuid, format: DemoCatalog::FORMAT)
+  def initialize(id = SecureRandom.uuid, inference: DemoCatalog::INFERENCE, format: DemoCatalog::FORMATS[inference])
     @id = id
+    @inference = inference
     @format = format
+    @spend = Hash.new { |spend, name| spend[name] = Tally.new(0, 0, 0, 0.0) }
+    @written_in = {}
     @turns = []
     @thinking = false
     @agent = Agent.new(format: format)
@@ -31,6 +44,26 @@ class Conversation
   end
 
   def thinking? = thinking
+
+  # Has the agent answer in another inference format from here on. The model
+  # is taught a format in its instruction, so this is a new chat with it: the
+  # turns stay on the page, and the agent starts without them.
+  #
+  # @param inference [String] one of DemoCatalog::INFERENCES
+  def switch(inference)
+    return if inference == @inference
+
+    @inference = inference
+    @format = DemoCatalog::FORMATS[inference]
+    @agent = Agent.new(format: @format)
+    turns << Turn.new("event", "The agent now writes #{inference}. It starts a new chat, without the turns above.",
+      Time.current, [])
+  end
+
+  # @param usage [Agent::Usage] one call to the model
+  def spent(usage)
+    spend[inference].add(usage)
+  end
 
   # Takes the question now and answers it off the request.
   #
@@ -82,7 +115,10 @@ class Conversation
     # would otherwise put the options above the sentence announcing them.
     touched = payload.filter_map { |message| surface_id_of(message) }.uniq
     written = parser.unwrap(text).select(&:a2ui?).map(&:raw)
-    touched.each { |sid| @sources[sid].concat(written) }
+    touched.each do |sid|
+      @sources[sid].concat(written)
+      @written_in[sid] = inference
+    end
     turns.each { |other| other.surface_ids -= touched }
     turn.surface_ids = touched.select { |sid| surface(sid) }
     answer_function_calls
@@ -117,6 +153,12 @@ class Conversation
   # @return [Array<String>]
   def source_for(id)
     @sources[id]
+  end
+
+  # @param id [String] surface id
+  # @return [String, nil] the inference format the surface was last written in
+  def written_in(id)
+    @written_in[id]
   end
 
   # @param name [String] the tool the agent reached for

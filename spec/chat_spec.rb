@@ -39,6 +39,25 @@ RSpec.describe "the live chat demo" do
     expect(last_response.body).to include("Written by the agent · express", 'surface(&quot;gallery-interactive-button&quot;)')
   end
 
+  it "switches the agent to JSON and back, keeping what each format cost" do
+    get "/chat"
+    conversation = Conversation[last_request.session[:conversation_id]]
+    conversation.spent(Agent::Usage.new(1200, 340, 0.0021))
+
+    patch "/chat/inference", "inference" => "json"
+    post "/chat/messages", "text" => "hello"
+    follow_redirect!
+
+    expect(conversation.inference).to eq("json")
+    expect(last_response.body).to include("Written by the agent · json", "340 tokens out · 1,200 in", "1 call · $0.0021")
+  end
+
+  it "ignores an inference format the demo does not have" do
+    patch "/chat/inference", "inference" => "yaml"
+
+    expect(Conversation[last_request.session[:conversation_id]].inference).to eq("express")
+  end
+
   it "feeds an action on that surface back as the next turn" do
     post "/chat/messages", "text" => "hello"
     follow_redirect!

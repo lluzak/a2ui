@@ -18,6 +18,10 @@ a:hover { color: #16289A; }
 .rail { flex: 1 1 260px; max-width: 320px; padding: 32px 28px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 32px; }
 .stage { flex: 999 1 560px; min-width: 0; padding: 40px clamp(20px, 5vw, 72px) 0; }
 .column { max-width: 860px; min-height: calc(100vh - 40px); display: flex; flex-direction: column; gap: 28px; }
+@media (min-width: 701px) {
+  .rail { position: sticky; top: 0; align-self: flex-start; max-height: 100vh; overflow-y: auto; border-right: 0; }
+  .stage { border-left: 1px solid var(--line); }
+}
 @media (max-width: 700px) {
   .rail { max-width: none; border-right: 0; border-bottom: 1px solid var(--line); gap: 20px; }
 }
@@ -156,3 +160,15 @@ small.a2ui-text { display: block; font-size: 14px; color: var(--muted); }
 .a2ui-modal > summary { cursor: pointer; list-style: none; }
 .a2ui-modal-content { margin-top: 16px; padding: 20px; border: 1px solid var(--ink); }
 [data-a2ui-awaiting] { min-height: 40px; background: var(--tint); border: 1px dashed var(--line); }
+
+/* The format switch, with what each format has cost so far. */
+.formats { margin: 12px 0 0; display: flex; flex-direction: column; }
+.formats button { min-height: 64px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 10px 14px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: 400 13px var(--body); text-align: left; cursor: pointer; }
+.formats button + button { border-top: 0; }
+.formats button b { font-size: 15px; font-weight: 600; }
+.formats button span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.formats button[aria-pressed=true] { border: 1px solid var(--accent); background: var(--accent-wash); }
+.formats button[aria-pressed=true] + button { border-top: 0; }
+.formats button + button[aria-pressed=true] { margin-top: -1px; }
+.formats button[aria-pressed=true] b::after { content: " · on"; font-weight: 500; color: var(--accent); }
+.note { margin: 10px 0 0; font-size: 13px; color: var(--muted); }

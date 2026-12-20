@@ -18,7 +18,7 @@ module Concierge
     only sees it inside the A2UI tags.
   CLOCK
 
-  INSTRUCTION = DemoCatalog::FORMAT.prompt(role: <<~ROLE)
+  ROLE = <<~ROLE
     You are a travel concierge. Answer with a short sentence of prose and,
     whenever the reply would benefit from a form, a list, or a choice, an A2UI
     surface.
@@ -35,15 +35,22 @@ module Concierge
     #{CLOCK if DemoCatalog.calls?}
   ROLE
 
+  # @param format [A2ui::Format] what the agent is taught to answer in
+  # @return [String] the system prompt
+  def self.instruction(format = DemoCatalog::FORMAT)
+    format.prompt(role: ROLE)
+  end
+
   # A fresh chat; it keeps its own history from then on.
   #
   # assume_model_exists: ruby_llm's bundled model registry goes stale, and a
   # model released after the gem would otherwise be refused before any request.
   #
+  # @param format [A2ui::Format]
   # @return [RubyLLM::Chat]
-  def self.chat
+  def self.chat(format = DemoCatalog::FORMAT)
     RubyLLM.chat(model: MODEL, provider: PROVIDER, assume_model_exists: true)
-      .with_instructions(INSTRUCTION)
+      .with_instructions(instruction(format))
       .with_tools(*TOOLS)
   end
 end

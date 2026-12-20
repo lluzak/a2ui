@@ -1,0 +1,18 @@
+<div id="spend">
+  <h2 class="eyebrow">The agent writes</h2>
+  <%= form_with url: chat_inference_path, method: :patch, class: "formats" do %>
+    <% DemoCatalog::INFERENCES.each do |inference| %>
+      <% tally = conversation.spend[inference] %>
+      <button name="inference" value="<%= inference %>" aria-pressed="<%= inference == conversation.inference %>">
+        <b><%= inference == "json" ? "JSON" : "Express" %></b>
+        <% if tally.calls.zero? %>
+          <span>not used yet</span>
+        <% else %>
+          <span><%= number_with_delimiter(tally.output) %> tokens out · <%= number_with_delimiter(tally.input) %> in</span>
+          <span><%= pluralize(tally.calls, "call") %><%= " · $#{format('%.4f', tally.cost)}" if tally.cost.positive? %></span>
+        <% end %>
+      </button>
+    <% end %>
+  <% end %>
+  <p class="note">Billed by the provider for this conversation. Switch and ask the same thing to compare.</p>
+</div>

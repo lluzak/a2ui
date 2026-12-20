@@ -157,7 +157,8 @@ beside the messages it compiled to. `/gallery` draws the demo's component set
 and every example the specification ships. `A2UI_MODEL` picks another model (OpenRouter ids,
 `deepseek/deepseek-v4.1-flash` by default). `A2UI_INFERENCE=json` has the model write
 JSON instead of Express, and `A2UI_VERSION=0.9.1` runs the demo on the earlier
-protocol version.
+protocol version. The chat can also switch between Express and JSON as it runs,
+and shows the tokens and cost the provider billed for each.
 
 ## Development
 

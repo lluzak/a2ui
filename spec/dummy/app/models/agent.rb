@@ -8,6 +8,9 @@ class Agent
   # A reply the subscriber can take apart: A2ui reads #message_text.
   Reply = Struct.new(:message_text)
 
+  # What one call to the model cost, as the provider billed it.
+  Usage = Struct.new(:input, :output, :cost)
+
   def self.configured?
     ENV["OPENROUTER_API_KEY"].present? || ENV["ANTHROPIC_API_KEY"].present?
   end
@@ -18,7 +21,7 @@ class Agent
   def initialize(format: DemoCatalog::FORMAT)
     @format = format
     @failure = "No API key set." unless self.class.configured?
-    @chat = listening(Concierge.chat) if live?
+    @chat = listening(Concierge.chat(format)) if live?
   end
 
   def live?
@@ -49,9 +52,21 @@ class Agent
   def listening(chat)
     chat.before_tool_call { |call| @subscriber.tool_call(call) }
     chat.after_message do |message|
-      text = message&.content
-      @subscriber.agent_message(Reply.new(text)) if message&.role == :assistant && text.is_a?(String) && !text.empty?
+      next unless message&.role == :assistant
+
+      @subscriber.usage(usage_of(message))
+      text = message.content
+      @subscriber.agent_message(Reply.new(text)) if text.is_a?(String) && !text.empty?
     end
+  end
+
+  # OpenRouter prices each call in its answer; another provider leaves the
+  # cost out, and the demo then shows tokens alone.
+  def usage_of(message)
+    body = message.raw.respond_to?(:body) ? message.raw.body : nil
+    cost = body.is_a?(Hash) ? body.dig("usage", "cost") : nil
+
+    Usage.new(message.input_tokens.to_i, message.output_tokens.to_i, cost)
   end
 
   def replay(subscriber)

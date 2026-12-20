@@ -18,6 +18,11 @@ class ChatSubscriber
     broadcast
   end
 
+  def usage(usage)
+    conversation.spent(usage)
+    broadcast
+  end
+
   def agent_message(event)
     conversation.absorb(event)
     broadcast
@@ -39,6 +44,12 @@ class ChatSubscriber
       @conversation_id,
       target: "conversation",
       partial: "chats/conversation",
+      locals: { conversation: conversation }
+    )
+    Turbo::StreamsChannel.broadcast_replace_to(
+      @conversation_id,
+      target: "spend",
+      partial: "chats/spend",
       locals: { conversation: conversation }
     )
   end
