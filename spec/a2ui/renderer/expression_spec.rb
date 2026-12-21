@@ -8,16 +8,16 @@ RSpec.describe A2ui::Renderer::Expression do
 
     it "splits literals from holes, in order" do
       expect(described_class.parse("Table for ${/booking/guests} people"))
-        .to eq([ "Table for ", { "path" => "/booking/guests" }, " people" ])
+        .to eq([ "Table for ", { "@path" => "/booking/guests" }, " people" ])
     end
 
     it "handles a template that is only a hole" do
-      expect(described_class.parse("${/name}")).to eq([ { "path" => "/name" } ])
+      expect(described_class.parse("${/name}")).to eq([ { "@path" => "/name" } ])
     end
 
     it "handles several holes" do
       expect(described_class.parse("${/a}-${/b}"))
-        .to eq([ { "path" => "/a" }, "-", { "path" => "/b" } ])
+        .to eq([ { "@path" => "/a" }, "-", { "@path" => "/b" } ])
     end
 
     it "treats an escaped hole as literal text" do
@@ -26,7 +26,7 @@ RSpec.describe A2ui::Renderer::Expression do
 
     it "drops empty segments" do
       expect(described_class.parse("${/a}${/b}"))
-        .to eq([ { "path" => "/a" }, { "path" => "/b" } ])
+        .to eq([ { "@path" => "/a" }, { "@path" => "/b" } ])
     end
 
     it "raises on an unclosed hole" do
@@ -37,11 +37,11 @@ RSpec.describe A2ui::Renderer::Expression do
 
   describe ".parse_expression" do
     it "reads a path" do
-      expect(described_class.parse_expression("/booking/guests")).to eq({ "path" => "/booking/guests" })
+      expect(described_class.parse_expression("/booking/guests")).to eq({ "@path" => "/booking/guests" })
     end
 
     it "reads a relative path" do
-      expect(described_class.parse_expression("./name")).to eq({ "path" => "./name" })
+      expect(described_class.parse_expression("./name")).to eq({ "@path" => "./name" })
     end
 
     it "reads string literals with escapes" do
@@ -61,29 +61,29 @@ RSpec.describe A2ui::Renderer::Expression do
     end
 
     it "does not mistake a longer word for a keyword" do
-      expect(described_class.parse_expression("trueish")).to eq({ "path" => "trueish" })
+      expect(described_class.parse_expression("trueish")).to eq({ "@path" => "trueish" })
     end
 
     it "reads a function call with named arguments" do
       expect(described_class.parse_expression("formatNumber(value: /total, decimals: 2)"))
-        .to eq({ "call" => "formatNumber", "args" => { "value" => { "path" => "/total" }, "decimals" => 2 } })
+        .to eq({ "@call" => "formatNumber", "args" => { "value" => { "@path" => "/total" }, "decimals" => 2 } })
     end
 
     it "reads a call with no arguments" do
-      expect(described_class.parse_expression("now()")).to eq({ "call" => "now", "args" => {} })
+      expect(described_class.parse_expression("now()")).to eq({ "@call" => "now", "args" => {} })
     end
 
     it "reads nested calls" do
       expect(described_class.parse_expression("not(value: required(value: /name))"))
         .to eq({
-          "call" => "not",
-          "args" => { "value" => { "call" => "required", "args" => { "value" => { "path" => "/name" } } } }
+          "@call" => "not",
+          "args" => { "value" => { "@call" => "required", "args" => { "value" => { "@path" => "/name" } } } }
         })
     end
 
     it "ignores braces and quotes inside string arguments" do
       expect(described_class.parse("${formatString(value: 'a } b')}"))
-        .to eq([ { "call" => "formatString", "args" => { "value" => "a } b" } } ])
+        .to eq([ { "@call" => "formatString", "args" => { "value" => "a } b" } } ])
     end
 
     it "raises when an argument has no name" do

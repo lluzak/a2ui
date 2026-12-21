@@ -216,8 +216,8 @@ RSpec.describe A2ui::StreamParser do
 
     let(:payload) do
       [
-        { "version" => "v1.0", "createSurface" => { "surfaceId" => "s1", "catalogId" => catalog.catalog_id } },
-        { "version" => "v1.0", "updateComponents" => {
+        { "version" => "1.0", "createSurface" => { "surfaceId" => "s1", "catalogId" => catalog.catalog_id } },
+        { "version" => "1.0", "updateComponents" => {
           "surfaceId" => "s1",
           "components" => [ { "id" => "root", "component" => "Text", "text" => "Hello" } ]
         } }
@@ -228,13 +228,13 @@ RSpec.describe A2ui::StreamParser do
       parts = stream(response)
       component_message = emitted_messages(parts).find { |message| message.key?("updateComponents") }
 
-      expect(component_message["version"]).to eq("v1.0")
+      expect(component_message["version"]).to eq("1.0")
       expect(emitted_components(parts).last["text"]).to eq("Hello")
     end
 
     it "sends components a v1.0 createSurface carried without repeating them" do
       body = [
-        { "version" => "v1.0", "createSurface" => {
+        { "version" => "1.0", "createSurface" => {
           "surfaceId" => "s1",
           "catalogId" => catalog.catalog_id,
           "components" => [ { "id" => "root", "component" => "Text", "text" => "Inline" } ]
@@ -245,5 +245,16 @@ RSpec.describe A2ui::StreamParser do
       expect(emitted_messages(parts).first.keys).to include("createSurface")
       expect(emitted_components(parts).map { |component| component["id"] }.uniq).to eq(%w[root])
     end
+  end
+
+  it "streams a reply that draws on several catalogs" do
+    several = described_class.new([ A2ui.default_format.default_catalog, charts_catalog ])
+    gauge = { "id" => "root", "component" => "Gauge", "@catalogId" => charts_catalog.catalog_id, "value" => 1 }
+    message = { "version" => "1.0", "createSurface" => { "surfaceId" => "s", "components" => [ gauge ] } }
+
+    parts = several.process_chunk("<a2ui-json>#{JSON.generate([ message ])}</a2ui-json>")
+
+    expect(parts.filter_map(&:messages).flatten(1).flat_map { |m| m.values.grep(Hash).flat_map { |b| b["components"] || [] } })
+      .to include(gauge)
   end
 end

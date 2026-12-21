@@ -5,10 +5,10 @@ module A2ui
     # Parses the small expression language A2UI templates use.
     #
     # A2UI has no operators in its JSON - a binding is either a literal, a
-    # `{"path": ...}`, or a `{"call": ..., "args": ...}`. To let a model write
-    # readable text, the Basic Catalog's `formatString` accepts a template
-    # with `${...}` holes, and each hole is one of those three things spelled
-    # out in source form:
+    # `{"path": ...}`, or a `{"call": ..., "args": ...}` (`@path` and `@call`
+    # in v1.0). To let a model write readable text, the Basic Catalog's
+    # `formatString` accepts a template with `${...}` holes, and each hole is
+    # one of those three things spelled out in source form:
     #
     #   "Table for ${/booking/guests} at ${formatDate(value: /booking/at)}"
     #
@@ -25,9 +25,12 @@ module A2ui
       #
       # @param input [String]
       # @param depth [Integer]
+      # @param specification [Specification, nil] whose keys the bindings and
+      #   calls are spelled with; the default version's when nil
       # @return [Array<String, Hash>] the parts, in order
       # @raise [ExpressionError] on an unclosed or malformed hole
-      def parse(input, depth: 0)
+      def parse(input, depth: 0, specification: nil)
+        specification ||= Specification.for(Constants::DEFAULT_VERSION)
         raise ExpressionError, "Maximum expression depth reached." if depth > MAX_DEPTH
         return [ input ] if input.nil? || !input.include?("${")
 
@@ -37,7 +40,7 @@ module A2ui
         until scanner.end?
           if scanner.matches?("${")
             scanner.advance(2)
-            parts << parse_expression(extract_hole(scanner), depth: depth + 1)
+            parts << parse_expression(extract_hole(scanner), depth: depth + 1, specification: specification)
           elsif scanner.escaped_hole?
             scanner.advance(3)
             parts << "${"
@@ -53,15 +56,17 @@ module A2ui
       #
       # @param source [String]
       # @param depth [Integer]
+      # @param specification [Specification, nil] as for {parse}
       # @return [String, Numeric, true, false, Hash] a literal, a
       #   `{"path" => ...}` binding, or a `{"call" => ..., "args" => ...}`
       # @raise [ExpressionError]
-      def parse_expression(source, depth: 0)
+      def parse_expression(source, depth: 0, specification: nil)
+        specification ||= Specification.for(Constants::DEFAULT_VERSION)
         trimmed = source.to_s.strip
         return "" if trimmed.empty?
 
         scanner = Scanner.new(trimmed)
-        value = parse_value(scanner, depth)
+        value = parse_value(scanner, depth, specification)
 
         unless scanner.end?
           raise ExpressionError.new(
@@ -73,13 +78,13 @@ module A2ui
       end
 
       # @api private
-      def parse_value(scanner, depth)
+      def parse_value(scanner, depth, specification)
         scanner.skip_whitespace
         return "" if scanner.end?
 
         if scanner.matches?("${")
           scanner.advance(2)
-          return parse_expression(extract_hole(scanner), depth: depth + 1)
+          return parse_expression(extract_hole(scanner), depth: depth + 1, specification: specification)
         end
 
         return parse_string(scanner) if [ "'", '"' ].include?(scanner.peek)
@@ -92,14 +97,14 @@ module A2ui
         token = scanner.take_while(PATH_CHARACTER)
         scanner.skip_whitespace
 
-        return parse_call(token, scanner, depth) if scanner.peek == "("
+        return parse_call(token, scanner, depth, specification) if scanner.peek == "("
         return "" if token.empty?
 
-        { "path" => token }
+        { specification.path_key => token }
       end
 
       # @api private
-      def parse_call(name, scanner, depth)
+      def parse_call(name, scanner, depth, specification)
         scanner.advance
         scanner.skip_whitespace
         args = {}
@@ -115,7 +120,7 @@ module A2ui
           end
 
           scanner.skip_whitespace
-          args[argument] = parse_value(scanner, depth)
+          args[argument] = parse_value(scanner, depth, specification)
           scanner.skip_whitespace
           next unless scanner.peek == ","
 
@@ -129,7 +134,7 @@ module A2ui
           )
         end
 
-        { "call" => name, "args" => args }
+        { specification.call_key => name, "args" => args }
       end
 
       # Reads to the `}` that closes a hole, counting nested braces and

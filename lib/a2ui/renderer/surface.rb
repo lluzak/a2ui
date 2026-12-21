@@ -13,16 +13,18 @@ module A2ui
     class Surface
       ROOT_ID = Constants::ROOT_ID
 
-      attr_reader :id, :catalog, :theme, :data_model, :components
+      attr_reader :id, :catalog, :catalogs, :theme, :data_model, :components
 
       # @param id [String] the surface id every message for it carries
-      # @param catalog [Catalog] the components this surface may use
+      # @param catalog [Catalog] the catalog of a component that names none
+      # @param catalogs [Array<Catalog>] those a component may name instead
       # @param theme [Hash] theme parameters from createSurface
       # @param send_data_model [Boolean] whether the client should report its
       #   data model back to the agent on every message
-      def initialize(id:, catalog:, theme: {}, send_data_model: false)
+      def initialize(id:, catalog:, catalogs: [ catalog ], theme: {}, send_data_model: false)
         @id = id
         @catalog = catalog
+        @catalogs = catalogs
         @theme = theme || {}
         @send_data_model = send_data_model
         @data_model = DataModel.new({})
@@ -32,6 +34,13 @@ module A2ui
       # @return [Boolean]
       def send_data_model?
         @send_data_model
+      end
+
+      # @return [Catalog, nil] the catalog a component names, or the surface's
+      def catalog_for(component)
+        catalog_id = component.properties["@catalogId"]
+
+        catalog_id.nil? ? catalog : catalogs.find { |candidate| candidate.catalog_id == catalog_id }
       end
 
       # @param component_id [String]
@@ -89,7 +98,8 @@ module A2ui
       # @param functions [Functions]
       # @return [DataContext]
       def context(functions)
-        DataContext.new(data_model: data_model, path: "/", functions: functions)
+        DataContext.new(data_model: data_model, path: "/", functions: functions,
+          specification: Specification.for(catalog.version))
       end
 
       # @return [Hash] the data the renderer holds, as the client would report it

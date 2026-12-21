@@ -9,15 +9,19 @@ module A2ui
   # here, so an application configures A2UI once and passes this object
   # around.
   class Format
-    attr_reader :version, :catalogs, :accepts_inline_catalogs
+    attr_reader :version, :catalogs, :accepts_inline_catalogs, :inference
 
-    # @param version [String] protocol version, v0.9.1 by default
+    # @param version [String] protocol version, v1.0 by default
     # @param catalogs [Array<CatalogConfig>, nil] in preference order; the
     #   bundled Basic Catalog is used when none are given
     # @param accepts_inline_catalogs [Boolean] whether a client may extend the
     #   catalog with its own component definitions
-    def initialize(version: Constants::DEFAULT_VERSION, catalogs: nil, accepts_inline_catalogs: false)
+    # @param inference [Symbol, #compile] the notation the model writes
+    # @see InferenceFormats
+    def initialize(version: Constants::DEFAULT_VERSION, catalogs: nil, accepts_inline_catalogs: false,
+      inference: :json)
       @version = Constants.normalize_version(version)
+      @inference = InferenceFormats.for(inference)
       @accepts_inline_catalogs = accepts_inline_catalogs
       configs = Array(catalogs).compact
       configs = [ CatalogConfig.bundled(version: @version) ] if configs.empty?
@@ -34,7 +38,7 @@ module A2ui
       catalogs.map(&:catalog_id)
     end
 
-    # @return [String] the version string messages must carry, e.g. "v0.9.1"
+    # @return [String] the version string messages must carry, e.g. "1.0"
     def protocol_version
       Specification.for(version).protocol_version
     end
@@ -46,23 +50,27 @@ module A2ui
     #   naming the catalogs it supports and any it defines inline
     # @param components [Array<String>, nil] restrict to these components
     # @param messages [Array<String>, nil] restrict to these message types
+    # @param functions [Array<String>, nil] restrict to these functions
     # @return [Catalog]
-    def catalog_for(client_capabilities: nil, components: nil, messages: nil)
-      select_catalog(client_capabilities).with_pruning(components: components, messages: messages)
+    def catalog_for(client_capabilities: nil, components: nil, messages: nil, functions: nil)
+      select_catalog(client_capabilities).with_pruning(components: components, messages: messages, functions: functions)
     end
 
     # Builds the system prompt for this agent.
     #
     # @param role [String] what this agent is for
+    # @param catalogs [Array<Catalog>, nil] teach these together, for a reply
+    #   that may draw on several; otherwise the one the client supports.
+    #   They are taught as given: prune them yourself with Catalog#with_pruning
     # @return [String]
     # @see PromptGenerator#generate
-    def prompt(role:, workflow: "", ui: "", client_capabilities: nil, components: nil,
-      messages: nil, include_schema: true, include_examples: false, validate_examples: false)
-      catalog = catalog_for(
-        client_capabilities: client_capabilities, components: components, messages: messages
+    def prompt(role:, workflow: "", ui: "", client_capabilities: nil, components: nil, messages: nil,
+      functions: nil, catalogs: nil, include_schema: true, include_examples: false, validate_examples: false)
+      catalog = catalogs || catalog_for(
+        client_capabilities: client_capabilities, components: components, messages: messages, functions: functions
       )
 
-      PromptGenerator.new(catalog).generate(
+      PromptGenerator.new(catalog, inference: inference).generate(
         role: role,
         workflow: workflow,
         ui: ui,
@@ -72,16 +80,17 @@ module A2ui
       )
     end
 
-    # @param catalog [Catalog]
+    # @param catalog [Catalog, Array<Catalog>] several for a reply that may
+    #   draw on more than one
     # @return [Parser]
     def parser(catalog = default_catalog)
-      Parser.new(catalog)
+      Parser.new(catalog, inference: inference)
     end
 
-    # @param catalog [Catalog]
+    # @param catalog [Catalog, Array<Catalog>]
     # @return [StreamParser] a fresh parser; one instance tracks one stream
     def stream_parser(catalog = default_catalog, validate: true)
-      StreamParser.new(catalog, validate: validate)
+      inference.stream_parser(catalog, validate: validate)
     end
 
     # @param catalog [Catalog] validates function calls against this catalog

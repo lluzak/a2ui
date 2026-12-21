@@ -34,6 +34,7 @@ module A2ui
     # @return [Array<Hash>] the payload, normalised to a list of messages
     def validate!(payload, allow_dangling_references: false, allow_missing_root: false)
       messages = normalize(payload)
+      CallChecker.new([ catalog ]).check!(messages)
 
       details = schema_errors(messages)
       if details.any?
@@ -66,6 +67,20 @@ module A2ui
     # @return [Boolean]
     def valid?(payload, **options)
       validate(payload, **options).empty?
+    end
+
+    # @param call [Hash] a function call, as it is written in a payload
+    # @return [Array<String>] where it departs from its function's schema;
+    #   empty when it matches, or when the catalog has no such function
+    def call_errors(call)
+      name = call[catalog.specification.call_key]
+      return [] unless (catalog.catalog_schema["functions"] || {}).key?(name)
+
+      schemer = @schemers["function #{name}"] ||= JSONSchemer.schema(
+        { "$schema" => JSON_SCHEMA_DRAFT, "$ref" => "#{URI.join(message_schema_id, 'catalog.json')}#/functions/#{name}" },
+        ref_resolver: ref_resolver
+      )
+      schemer.validate(call).map { |error| error["error"] }
     end
 
     # Maps each message key ("createSurface") to the schema definition that
@@ -268,8 +283,8 @@ module A2ui
 
     def resolvable_documents
       @resolvable_documents ||= begin
-        message_schema = catalog.message_schema
-        common_types = catalog.common_types_schema
+        message_schema = link_components(catalog.message_schema)
+        common_types = link_functions(catalog.common_types_schema)
         catalog_schema = catalog.catalog_schema
 
         documents = {}
@@ -286,6 +301,37 @@ module A2ui
 
         documents
       end
+    end
+
+    # v1.0 leaves checking a component against its catalog to whoever holds
+    # the catalog: the message schema only asks for an id and a name. The
+    # catalog's union goes back into a copy, so one schema says everything.
+    def link_components(message_schema)
+      parts = message_schema.dig("$defs", "Component", "allOf")
+      return message_schema unless parts.is_a?(Array) && unlinked?(parts, "anyComponent")
+
+      component = message_schema["$defs"]["Component"].merge(
+        "allOf" => parts + [ { "$ref" => "catalog.json#/$defs/anyComponent" } ], "unevaluatedProperties" => false
+      )
+      message_schema.merge("$defs" => message_schema["$defs"].merge("Component" => component))
+    end
+
+    # The same for a call: the common types take any name and arguments.
+    def link_functions(common_types)
+      parts = common_types.dig("$defs", "FunctionCall", "allOf")
+      return common_types unless parts.is_a?(Array) && unlinked?(parts, "anyFunction")
+
+      system = parts.flat_map { |part| part["oneOf"] || [] }.select { |branch| branch.key?("$ref") }
+      call = common_types["$defs"]["FunctionCall"].merge(
+        "allOf" => parts.reject { |part| part.key?("oneOf") } +
+          [ { "oneOf" => [ { "$ref" => "catalog.json#/$defs/anyFunction" } ] + system } ],
+        "unevaluatedProperties" => false
+      )
+      common_types.merge("$defs" => common_types["$defs"].merge("FunctionCall" => call))
+    end
+
+    def unlinked?(parts, union)
+      catalog.catalog_schema.dig("$defs", union) && !JSON.generate(parts).include?("catalog.json#/$defs/#{union}")
     end
 
     def register(documents, uri, document)

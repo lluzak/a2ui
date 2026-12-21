@@ -15,7 +15,8 @@ RSpec.describe A2ui::Renderer::PropertyBinder do
   end
 
   let(:context) do
-    A2ui::Renderer::DataContext.new(data_model: model, functions: functions)
+    A2ui::Renderer::DataContext.new(data_model: model, functions: functions,
+      specification: A2ui::Specification.for(version))
   end
 
   def component(payload)
@@ -179,7 +180,7 @@ RSpec.describe A2ui::Renderer::PropertyBinder do
     end
 
     it "binds the same way" do
-      bound = binder.bind(component("id" => "t", "component" => "Text", "text" => { "path" => "/booking/name" }),
+      bound = binder.bind(component("id" => "t", "component" => "Text", "text" => { "@path" => "/booking/name" }),
         context)
 
       expect(bound["text"]).to eq("Ada")

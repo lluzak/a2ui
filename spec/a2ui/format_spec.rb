@@ -6,14 +6,41 @@ RSpec.describe A2ui::Format do
   let(:basic_id) { format.default_catalog.catalog_id }
 
   describe "defaults" do
-    it "speaks v0.9.1 with the bundled Basic Catalog" do
-      expect(format.protocol_version).to eq("v0.9.1")
+    it "speaks v1.0 with the bundled Basic Catalog" do
+      expect(format.protocol_version).to eq("1.0")
       expect(format.default_catalog.name).to eq("basic")
     end
 
     it "hands out a parser and a stream parser for that catalog" do
       expect(format.parser.catalog).to eq(format.default_catalog)
       expect(format.stream_parser.catalog).to eq(format.default_catalog)
+    end
+  end
+
+  describe "inference" do
+    # Lines of JSON, one message each, inside <ui> tags: enough to prove the
+    # parser and the prompt go through the format rather than around it.
+    let(:lines) do
+      Class.new(A2ui::InferenceFormats::Json) do
+        def open_tag = "<ui>"
+        def close_tag = "</ui>"
+        def workflow_rules(_catalog) = "Write one message per line inside <ui>."
+        def compile(raw, catalog:) = raw.lines.map { |line| JSON.parse(line) }
+      end.new
+    end
+
+    it "writes JSON unless told otherwise" do
+      expect(format.inference.name).to eq(:json)
+    end
+
+    it "parses and prompts in the format it was given" do
+      format = described_class.new(inference: lines)
+      message = { "version" => "1.0", "deleteSurface" => { "surfaceId" => "s1" } }
+
+      parts = format.parser.parse("Gone. <ui>#{JSON.generate(message)}</ui>")
+
+      expect(parts.map(&:messages).compact).to eq([ [ message ] ])
+      expect(format.prompt(role: "You plan trips.")).to include("Write one message per line inside <ui>.")
     end
   end
 
@@ -70,6 +97,12 @@ RSpec.describe A2ui::Format do
   describe "#prompt" do
     it "teaches the catalog it was configured with" do
       expect(format.prompt(role: "You plan trips.")).to start_with("You plan trips.")
+    end
+
+    it "teaches several catalogs together when asked" do
+      prompt = format.prompt(role: "x", catalogs: [ format.default_catalog, charts_catalog ])
+
+      expect(prompt).to include(format.default_catalog.catalog_id, charts_catalog.catalog_id, '"Gauge"')
     end
 
     it "shrinks when the agent is restricted" do

@@ -124,6 +124,12 @@ RSpec.describe A2ui::Renderer::MessageProcessor do
         .to raise_error(A2ui::StateError, /already exists/)
     end
 
+    it "forgets a surface created by a list that then fails" do
+      expect { processor.process([ create_surface, create_surface ]) }.to raise_error(A2ui::StateError)
+
+      expect(processor.surface("s1")).to be_nil
+    end
+
     it "rejects updating a surface that was never created" do
       expect { processor.process([ update_components(text_root) ]) }
         .to raise_error(A2ui::StateError, /must be created before it can be updated/)
@@ -189,12 +195,12 @@ RSpec.describe A2ui::Renderer::MessageProcessor do
 
     it "applies the components and data a createSurface carried" do
       message = {
-        "version" => "v1.0",
+        "version" => "1.0",
         "createSurface" => {
           "surfaceId" => "s1",
           "catalogId" => catalog.catalog_id,
           "dataModel" => { "who" => "world" },
-          "components" => [ { "id" => "root", "component" => "Text", "text" => { "path" => "/who" } } ]
+          "components" => [ { "id" => "root", "component" => "Text", "text" => { "@path" => "/who" } } ]
         }
       }
 
@@ -205,9 +211,120 @@ RSpec.describe A2ui::Renderer::MessageProcessor do
     end
   end
 
+  describe "function calls between agent and renderer (v1.0)" do
+    subject(:processor) { described_class.new(catalogs: [ catalog ], functions: functions) }
+
+    # The Basic Catalog lets the agent call none of its functions, so this
+    # one declares a function the agent may call.
+    let(:catalog) do
+      basic = A2ui::CatalogConfig.bundled(version: "1.0").build(version: "1.0")
+      schema = JSON.parse(JSON.generate(basic.catalog_schema))
+      schema["functions"]["greet"] = {
+        "type" => "object", "returnType" => "string", "allowedCallers" => "agentOnly",
+        "properties" => {
+          "@call" => { "const" => "greet" },
+          "args" => { "type" => "object", "properties" => { "name" => {} }, "unevaluatedProperties" => false }
+        },
+        "required" => [ "@call", "args" ]
+      }
+      schema["$defs"]["anyFunction"]["oneOf"] << { "$ref" => "#/functions/greet" }
+
+      A2ui::Catalog.new(version: "1.0", name: "greeting", catalog_schema: schema,
+        message_schema: basic.message_schema, common_types_schema: basic.common_types_schema)
+    end
+    let(:functions) { A2ui::Renderer::Functions.new.register("greet") { |args, _| "Hello, #{args['name']}" } }
+
+    def call(function, args, surface_id: nil)
+      body = { "functionCallId" => "c1",
+               "callFunction" => { "@call" => function, "catalogId" => catalog.catalog_id, "args" => args } }
+      body["surfaceId"] = surface_id if surface_id
+
+      { "version" => "1.0", "callRendererFunction" => body }
+    end
+
+    def answer
+      processor.take_function_responses.sole.fetch("rendererFunctionResponse")
+    end
+
+    it "runs a function the catalog lets the agent call, against the surface's data" do
+      processor.process([
+        { "version" => "1.0", "createSurface" => { "surfaceId" => "s1", "catalogId" => catalog.catalog_id,
+                                                   "dataModel" => { "who" => "Ada" } } },
+        call("greet", { "name" => { "@path" => "/who" } }, surface_id: "s1")
+      ])
+
+      expect(answer).to eq({ "functionCallId" => "c1", "value" => "Hello, Ada" })
+    end
+
+    it "resolves against an empty data model when no surface is named" do
+      processor.process(call("greet", { "name" => { "@path" => "/who" } }))
+
+      expect(answer["value"]).to eq("Hello, ")
+    end
+
+    it "refuses a function the catalog keeps to the renderer, and answers anyway" do
+      processor.process(call("formatString", { "value" => "hi" }))
+
+      expect(answer["error"]).to include("code" => "INVALID_FUNCTION_CALL", "message" => a_string_including("formatString"))
+    end
+
+    it "refuses a renderer-only function nested in the arguments" do
+      processor.process(call("greet", { "name" => { "@call" => "formatString", "args" => { "value" => "x" } } }))
+
+      expect(answer["error"]).to include("code" => "INVALID_FUNCTION_CALL", "message" => a_string_including("formatString"))
+    end
+
+    it "refuses a call to a surface that does not exist" do
+      processor.process(call("greet", { "name" => "Ada" }, surface_id: "missing"))
+
+      expect(answer["error"]["message"]).to include("missing")
+    end
+
+    it "hands responses over once" do
+      processor.process(call("greet", { "name" => "Ada" }))
+      processor.take_function_responses
+
+      expect(processor.take_function_responses).to be_empty
+    end
+
+    it "keeps the agent's answer to a callAgentFunction by call id" do
+      processor.process({ "version" => "1.0", "agentFunctionResponse" => { "functionCallId" => "a1", "value" => 42 } })
+
+      expect(processor.agent_function_responses).to eq({ "a1" => { "value" => 42 } })
+    end
+  end
+
+  describe "a surface drawing on several catalogs (v1.0)" do
+    subject(:processor) { described_class.new(catalogs: [ basic, charts_catalog ]) }
+
+    let(:basic) { A2ui::CatalogConfig.bundled(version: "1.0").build(version: "1.0") }
+    let(:gauge) { { "id" => "gauge", "component" => "Gauge", "@catalogId" => charts_catalog.catalog_id, "value" => 0.5 } }
+
+    def create(*components)
+      { "version" => "1.0", "createSurface" => { "surfaceId" => "s1", "catalogId" => basic.catalog_id, "components" => components } }
+    end
+
+    it "checks each component against the catalog it names" do
+      processor.process(create({ "id" => "root", "component" => "Column", "children" => [ "gauge" ] }, gauge))
+
+      expect(processor.surface("s1").component("gauge").type).to eq("Gauge")
+    end
+
+    it "does the same for an update to a surface created earlier" do
+      processor.process(create({ "id" => "root", "component" => "Column", "children" => [ "gauge" ] }))
+      processor.process({ "version" => "1.0", "updateComponents" => { "surfaceId" => "s1", "components" => [ gauge ] } })
+
+      expect(processor.surface("s1").component("gauge").properties["value"]).to eq(0.5)
+    end
+
+    it "rejects a component its own catalog does not accept" do
+      expect { processor.process(create(gauge.merge("id" => "root", "value" => "half"))) }.to raise_error(A2ui::ValidationError)
+    end
+  end
+
   describe "the bundled examples" do
     it "renders every example the specification ships to surface state" do
-      failures = Dir.glob(catalog.examples_glob).sort.filter_map do |path|
+      failures = catalog.example_paths.filter_map do |path|
         document = JSON.parse(File.read(path))
         fresh = described_class.new(catalogs: [ catalog ])
 

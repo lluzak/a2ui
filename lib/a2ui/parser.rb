@@ -5,27 +5,40 @@ require "json"
 module A2ui
   # Turns a model's raw response into validated A2UI messages.
   #
-  # The model is asked to wrap payloads in `<a2ui-json>` tags and to leave
-  # conversation outside them, so parsing is: find the blocks, parse the JSON
-  # inside each, validate it against the catalog.
+  # The model is asked to wrap payloads in its format's tags and to leave
+  # conversation outside them, so parsing is: find the blocks, compile each
+  # with the format, validate the messages against the catalog.
   class Parser
-    attr_reader :catalog
+    attr_reader :catalogs, :inference
 
-    def initialize(catalog)
-      @catalog = catalog
-      @lexer = BlockLexer.new
+    # @param catalogs [Catalog, Array<Catalog>] several when a reply may draw
+    #   on more than one, each component naming its own
+    # @param inference [#compile] the notation the blocks are written in
+    def initialize(catalogs, inference: InferenceFormats::Json.new)
+      @catalogs = catalogs.is_a?(Array) ? catalogs : [ catalogs ]
+      @inference = inference
+      @lexer = BlockLexer.for(inference)
+    end
+
+    # @return [Catalog] the first catalog
+    def catalog
+      catalogs.first
+    end
+
+    # @return [Validator, MultiCatalogValidator]
+    def validator
+      @validator ||= catalogs.one? ? catalog.validator : MultiCatalogValidator.new(catalogs)
     end
 
     # @param content [String]
     # @param complete [Boolean] require the block to be closed
     # @return [Boolean] whether the content contains an A2UI block
     def a2ui?(content, complete: false)
-      return false unless content.to_s.include?(Constants::OPEN_TAG)
-
-      complete ? content.include?(Constants::CLOSE_TAG) : true
+      unwrap(content).any? { |part| part.a2ui? && (!complete || part.final?) }
     end
 
-    # Splits a response and compiles every A2UI block in it.
+    # Splits a response and compiles every A2UI block in it. A reply with no
+    # block is the model answering in text, and comes back as that text.
     #
     # @param content [String]
     # @param validate [Boolean] check each block against the catalog
@@ -39,6 +52,9 @@ module A2ui
       parts.each do |part|
         if part.raw
           begin
+            raise ParseError, "A2UI block was not closed with #{inference.close_tag}." unless part.final?
+            raise ParseError, "A2UI block is empty." if part.raw.empty?
+
             part.messages = compile(part.raw, validate: validate)
           rescue Error => e
             raise CompilationError.new(e.message, raw_content: part.raw, partial_results: compiled)
@@ -54,31 +70,35 @@ module A2ui
     # Splits a response into parts without parsing the blocks.
     #
     # @param content [String]
-    # @return [Array<ResponsePart>]
-    # @raise [ParseError] when there is no complete A2UI block to find
+    # @return [Array<ResponsePart>] a block the response ended inside comes
+    #   back with `final?` false
     def unwrap(content)
-      parts = @lexer.tokenize(content.to_s)
-      blocks = parts.select(&:a2ui?)
-
-      if blocks.empty?
-        raise ParseError,
-          "No A2UI block found: expected #{Constants::OPEN_TAG} ... #{Constants::CLOSE_TAG} in the response."
-      end
-
-      blocks.each do |block|
-        raise ParseError, "A2UI block was not closed with #{Constants::CLOSE_TAG}." unless block.final?
-        raise ParseError, "A2UI block is empty." if block.raw.empty?
-      end
-
-      parts
+      @lexer.tokenize(content.to_s)
     end
 
-    # @param raw [String] the contents of one A2UI block
+    # The inverse of #unwrap: text and raw blocks as one response.
+    #
+    # @param parts [Array<ResponsePart>]
+    # @return [String]
+    def wrap(parts)
+      parts.flat_map { |part|
+        [ (part.text if part.text?), (tagged(part.raw) if part.raw) ]
+      }.compact.join("\n")
+    end
+
+    # @param raw [String] one A2UI block, with or without its tags
     # @param validate [Boolean]
     # @return [Array<Hash>] the messages the block carries
     def compile(raw, validate: true)
-      messages = PayloadFixer.parse(raw)
-      catalog.validator.validate!(messages) if validate
+      # A caller may hand over the block with its tags still on.
+      raw = unwrap(raw).find(&:a2ui?).raw if raw.lstrip.start_with?(inference.open_tag)
+      messages = inference.compile(raw, catalog: target)
+      return messages unless validate
+
+      # A block that creates no surface updates one the renderer already
+      # holds, so its root and the ids it points at may be there already.
+      updating = messages.none? { |message| message.key?("createSurface") }
+      validator.validate!(messages, allow_dangling_references: updating, allow_missing_root: updating)
       messages
     end
 
@@ -90,7 +110,17 @@ module A2ui
     def decompile(messages)
       payload = messages.is_a?(Array) ? messages : [ messages ]
 
-      "#{Constants::OPEN_TAG}\n#{JSON.pretty_generate(payload)}\n#{Constants::CLOSE_TAG}"
+      tagged(inference.decompile(payload, catalog: target))
+    end
+
+    private
+
+    def tagged(raw)
+      "#{inference.open_tag}\n#{raw}\n#{inference.close_tag}"
+    end
+
+    def target
+      catalogs.one? ? catalog : catalogs
     end
   end
 end

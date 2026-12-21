@@ -28,10 +28,6 @@ module Dummy
     # in the app so the page shows the question while the agent works.
     config.active_job.queue_adapter = Rails.env.test? ? :inline : :async
 
-    # Every surface in the app draws with daisyUI, without each view asking.
-    # to_prepare runs again on reload, so an edited component is picked up.
-    config.to_prepare { A2ui::Renderer::Html.default_components = DaisyUi::COMPONENTS }
-
     config.before_initialize do
       RubyLLM.configure do |llm|
         llm.openrouter_api_key = ENV["OPENROUTER_API_KEY"]

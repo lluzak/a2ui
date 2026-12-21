@@ -8,6 +8,9 @@ class Agent
   # A reply the subscriber can take apart: A2ui reads #message_text.
   Reply = Struct.new(:message_text)
 
+  # What one call to the model cost, as the provider billed it.
+  Usage = Struct.new(:input, :output, :cost)
+
   def self.configured?
     ENV["OPENROUTER_API_KEY"].present? || ENV["ANTHROPIC_API_KEY"].present?
   end
@@ -15,9 +18,10 @@ class Agent
   # Why the demo is not talking to a model, if it isn't.
   attr_reader :failure
 
-  def initialize
+  def initialize(format: DemoCatalog::FORMAT)
+    @format = format
     @failure = "No API key set." unless self.class.configured?
-    @chat = listening(Concierge.chat) if live?
+    @chat = listening(Concierge.chat(format)) if live?
   end
 
   def live?
@@ -48,9 +52,21 @@ class Agent
   def listening(chat)
     chat.before_tool_call { |call| @subscriber.tool_call(call) }
     chat.after_message do |message|
-      text = message&.content
-      @subscriber.agent_message(Reply.new(text)) if message&.role == :assistant && text.is_a?(String) && !text.empty?
+      next unless message&.role == :assistant
+
+      @subscriber.usage(usage_of(message))
+      text = message.content
+      @subscriber.agent_message(Reply.new(text)) if text.is_a?(String) && !text.empty?
     end
+  end
+
+  # OpenRouter prices each call in its answer; another provider leaves the
+  # cost out, and the demo then shows tokens alone.
+  def usage_of(message)
+    body = message.raw.respond_to?(:body) ? message.raw.body : nil
+    cost = body.is_a?(Hash) ? body.dig("usage", "cost") : nil
+
+    Usage.new(message.input_tokens.to_i, message.output_tokens.to_i, cost)
   end
 
   def replay(subscriber)
@@ -63,12 +79,11 @@ class Agent
   # surface exists - a second createSurface for the same id is an error, and a
   # real agent updates the surface it already drew.
   def canned_reply
-    example = File.join(A2ui::Specification::ROOT, "v0_9_1/catalogs/basic/examples/00_interactive-button.json")
+    example = File.join(File.dirname(@format.default_catalog.specification.examples_glob), "scaffold-interactive-button.json")
     messages = JSON.parse(File.read(example)).fetch("messages")
     messages = messages.reject { |message| message.key?("createSurface") } unless @drawn.nil?
     @drawn = true
 
-    "Here is what I found. " \
-      "#{A2ui::Constants::OPEN_TAG}#{JSON.generate(messages)}#{A2ui::Constants::CLOSE_TAG}"
+    "Here is what I found. #{@format.parser.decompile(messages)}"
   end
 end

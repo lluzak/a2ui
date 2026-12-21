@@ -250,6 +250,13 @@ RSpec.describe A2ui::Renderer::Functions do
       expect(call("pluralize", args.merge("value" => 0))).to eq("many guests")
     end
 
+    it "prefers an explicit form for zero, one and two" do
+      args = { "zero" => "nobody", "two" => "a pair", "other" => "many guests" }
+
+      expect(call("pluralize", args.merge("value" => 0))).to eq("nobody")
+      expect(call("pluralize", args.merge("value" => 2.0))).to eq("a pair")
+    end
+
     it "falls back to the other form when a form is missing" do
       expect(call("pluralize", { "value" => 1, "other" => "guests" })).to eq("guests")
     end
@@ -263,7 +270,7 @@ RSpec.describe A2ui::Renderer::Functions do
 
     it "refuses a scheme that would let a payload run code" do
       expect { call("openUrl", { "url" => "javascript:alert(1)" }) }
-        .to raise_error(A2ui::ExpressionError, /Unsupported URL scheme/)
+        .to raise_error(A2ui::ExpressionError, /URL_BLOCKED/)
     end
   end
 

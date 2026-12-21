@@ -2,7 +2,14 @@
 
 module A2ui
   # Base error for everything raised by the A2UI port.
-  class Error < StandardError; end
+  class Error < StandardError
+    # What a stream returned before it failed, for a caller that keeps it.
+    attr_writer :partial_results
+
+    def partial_results
+      @partial_results || []
+    end
+  end
 
   # Raised when a catalog or protocol version cannot be resolved or configured.
   class CatalogError < Error; end

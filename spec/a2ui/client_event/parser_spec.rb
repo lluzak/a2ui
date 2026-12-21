@@ -117,7 +117,7 @@ RSpec.describe A2ui::ClientEvent::Parser do
 
     it "prefers the human-readable message v1.0 actions can carry" do
       payload = {
-        "version" => "v1.0",
+        "version" => "1.0",
         "action" => {
           "name" => "submit_booking",
           "userMessage" => "booked a table for two",
@@ -134,11 +134,11 @@ RSpec.describe A2ui::ClientEvent::Parser do
 
     it "describes a function call for feeding back to the model" do
       payload = {
-        "version" => "v1.0",
+        "version" => "1.0",
         "callAgentFunction" => {
           "surfaceId" => "s1",
           "functionCallId" => "call-1",
-          "callFunction" => { "call" => "search", "args" => { "query" => "lisbon" } }
+          "callFunction" => { "@call" => "search", "args" => { "query" => "lisbon" } }
         }
       }
 
@@ -148,13 +148,30 @@ RSpec.describe A2ui::ClientEvent::Parser do
       expect([ event.action?, event.error? ]).to eq([ false, false ])
     end
 
+    it "reads the renderer's answer to a function the agent called" do
+      event = parser.parse({ "version" => "1.0",
+                             "rendererFunctionResponse" => { "functionCallId" => "c1", "value" => [ 1920, 1080 ] } })
+
+      expect(event.to_prompt).to eq('The renderer answered function call "c1" with [1920,1080].')
+      expect(event.error?).to be(false)
+    end
+
+    it "reads a refused function call as an error" do
+      event = parser.parse({ "version" => "1.0", "rendererFunctionResponse" => {
+        "functionCallId" => "c1", "error" => { "code" => "INVALID_FUNCTION_CALL", "message" => "Not allowed." }
+      } })
+
+      expect(event.to_prompt).to eq('The renderer refused function call "c1" with INVALID_FUNCTION_CALL: Not allowed.')
+      expect(event.error?).to be(true)
+    end
+
     it "reads a request for the agent to run a function" do
       payload = {
-        "version" => "v1.0",
+        "version" => "1.0",
         "callAgentFunction" => {
           "surfaceId" => "s1",
           "functionCallId" => "call-1",
-          "callFunction" => { "call" => "search", "args" => { "query" => "lisbon" } }
+          "callFunction" => { "@call" => "search", "args" => { "query" => "lisbon" } }
         }
       }
 
@@ -197,6 +214,12 @@ RSpec.describe A2ui::ClientEvent::Parser do
       bare = A2ui::ValidationError.new("A2UI validation failed")
 
       expect(A2ui::ClientEvent.validation_failed(bare, surface_id: "s1")["error"]["path"]).to eq("/")
+    end
+
+    it "takes a payload that failed to compile, which names no field" do
+      event = A2ui::ClientEvent.validation_failed(A2ui::CompilationError.new("bad argument", raw_content: ""), surface_id: "s1")
+
+      expect(event["error"]).to include("path" => "/", "message" => "bad argument")
     end
   end
 end

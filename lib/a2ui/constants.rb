@@ -10,7 +10,7 @@ module A2ui
     VERSION_1_0 = "1.0"
 
     SUPPORTED_VERSIONS = [ VERSION_0_9_1, VERSION_1_0 ].freeze
-    DEFAULT_VERSION = VERSION_0_9_1
+    DEFAULT_VERSION = VERSION_1_0
 
     # Where each version's bundled assets live, relative to
     # data/specification, and what the protocol calls its message
@@ -19,13 +19,15 @@ module A2ui
       VERSION_0_9_1 => {
         directory: "v0_9_1",
         protocol_version: "v0.9.1",
+        reserved_prefix: "",
         agent_to_renderer: "json/server_to_client.json",
         renderer_to_agent: "json/client_to_server.json",
         common_types: "json/common_types.json"
       }.freeze,
       VERSION_1_0 => {
         directory: "v1_0",
-        protocol_version: "v1.0",
+        protocol_version: "1.0",
+        reserved_prefix: "@",
         agent_to_renderer: "json/agent_to_renderer.json",
         renderer_to_agent: "json/renderer_to_agent.json",
         common_types: "json/common_types.json"
@@ -112,6 +114,10 @@ module A2ui
     ACTION_KEY = "action"
     ERROR_KEY = "error"
     CALL_AGENT_FUNCTION_KEY = "callAgentFunction"
+    RENDERER_FUNCTION_RESPONSE_KEY = "rendererFunctionResponse"
+
+    # Who a v1.0 catalog function may be called by. Unset means rendererOnly.
+    AGENT_CALLERS = %w[agentOnly rendererOrAgent].freeze
 
     # Messages whose bodies carry a components list. createSurface does so in
     # v1.0 but not v0.9.1; reading both costs nothing and misses nothing.

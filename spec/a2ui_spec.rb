@@ -7,8 +7,8 @@ RSpec.describe A2ui do
 
   def payload(components = [ { "id" => "root", "component" => "Text", "text" => "hi" } ])
     [
-      { "version" => "v0.9.1", "createSurface" => { "surfaceId" => "s", "catalogId" => catalog_id } },
-      { "version" => "v0.9.1", "updateComponents" => { "surfaceId" => "s", "components" => components } }
+      { "version" => "1.0", "createSurface" => { "surfaceId" => "s", "catalogId" => catalog_id } },
+      { "version" => "1.0", "updateComponents" => { "surfaceId" => "s", "components" => components } }
     ]
   end
 
@@ -16,7 +16,7 @@ RSpec.describe A2ui do
 
   describe ".format" do
     it "configures a version" do
-      expect(described_class.format(version: "1.0").protocol_version).to eq("v1.0")
+      expect(described_class.format(version: "1.0").protocol_version).to eq("1.0")
     end
   end
 
@@ -75,8 +75,24 @@ RSpec.describe A2ui do
     end
   end
 
+  describe "with the Express format" do
+    let(:format) { described_class.format(inference: :express) }
+    let(:text) { %(Here. <a2ui>\nsurface("s")\nroot = Text("hi")\n</a2ui>) }
+
+    it "finds the prose and the payload" do
+      expect(described_class.prose_in(text, format: format)).to eq("Here.")
+      expect(described_class.payload_in(reply(text), format: format).first["createSurface"]["components"].size).to eq(1)
+    end
+
+    it "draws the surface" do
+      surface = described_class.surfaces_in([ reply(text) ], format: format).surface("s")
+
+      expect(surface.root.properties["text"]).to eq("hi")
+    end
+  end
+
   describe ".surfaces_in" do
-    def update(text) = { "version" => "v0.9.1", "updateComponents" => {
+    def update(text) = { "version" => "1.0", "updateComponents" => {
       "surfaceId" => "s", "components" => [ { "id" => "root", "component" => "Text", "text" => text } ]
     } }
 
@@ -94,6 +110,19 @@ RSpec.describe A2ui do
       surface = described_class.surfaces_in(history, up_to: first).surface("s")
 
       expect(surface.root.properties["text"]).to eq("hi")
+    end
+
+    it "hands the functions it is given to the surfaces it rebuilds" do
+      functions = A2ui::Renderer::Functions.new
+
+      expect(described_class.surfaces_in(history, functions: functions).functions).to be(functions)
+    end
+
+    it "does not run the agent's function calls again" do
+      call = { "version" => "1.0", "callRendererFunction" => { "functionCallId" => "c1",
+        "callFunction" => { "@call" => "formatString", "catalogId" => catalog_id, "args" => { "value" => "hi" } } } }
+
+      expect(described_class.surfaces_in([ reply(wrapped([ call ])) ]).take_function_responses).to be_empty
     end
   end
 

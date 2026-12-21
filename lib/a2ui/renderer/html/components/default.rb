@@ -39,7 +39,7 @@ module A2ui
 
             def render
               tag.img(**base_attributes(
-                src: text_property("url"),
+                src: UrlPolicy.media(text_property("url")),
                 alt: text_property("description"),
                 loading: "lazy",
                 style: object_fit
@@ -68,14 +68,16 @@ module A2ui
 
           class Video < Component
             def render
-              tag.video(**base_attributes(src: text_property("url"), controls: true))
+              tag.video(**base_attributes(
+                src: UrlPolicy.media(text_property("url")), poster: UrlPolicy.media(text_property("posterUrl")), controls: true
+              ))
             end
           end
 
           class AudioPlayer < Component
             def render
               tag.audio(**base_attributes(
-                src: text_property("url"), controls: true, aria: { label: text_property("description") }
+                src: UrlPolicy.media(text_property("url")), controls: true, aria: { label: text_property("description") }
               ))
             end
           end
@@ -184,6 +186,8 @@ module A2ui
 
           class Button < Component
             def render
+              return link if open_url
+
               tag.button(
                 child_html,
                 **base_attributes(
@@ -192,6 +196,28 @@ module A2ui
                   class: "a2ui-button-#{property('variant') || 'default'}"
                 ).deep_merge(action_attributes)
               )
+            end
+
+            private
+
+            # An openUrl action is resolved at bind time to the checked URL. A
+            # link opens it on the user's own click, which is the activation
+            # the function requires, and needs no script.
+            def link
+              tag.a(
+                child_html,
+                **base_attributes(
+                  href: open_url,
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                  class: "a2ui-button-#{property('variant') || 'default'}"
+                )
+              )
+            end
+
+            def open_url
+              action = property("action")
+              action["openUrl"] if action.is_a?(Hash)
             end
           end
 
@@ -272,10 +298,25 @@ module A2ui
           end
 
           class DateTimeInput < Field
+            # What each input type accepts as a value. An agent writes RFC 3339,
+            # seconds and offset included, and a browser shows that as empty.
+            WIRE = {
+              "datetime-local" => /\A\d{4}-\d\d-\d\dT\d\d:\d\d/,
+              "date" => /\A\d{4}-\d\d-\d\d/,
+              "time" => /(?<=T|\A)\d\d:\d\d/
+            }.freeze
+
             private
 
+            # ponytail: keeps the clock time as written and drops the offset;
+            # convert to the user's zone if a surface ever spans zones.
             def input_attributes
-              super.merge(type: input_type, min: property("min"), max: property("max")).compact
+              super.merge(type: input_type, value: wire(text_property("value")),
+                min: wire(property("min")), max: wire(property("max"))).compact
+            end
+
+            def wire(value)
+              value.to_s[WIRE.fetch(input_type)]
             end
 
             # The protocol lets a payload ask for a date, a time, or both.

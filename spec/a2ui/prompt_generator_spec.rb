@@ -55,4 +55,10 @@ RSpec.describe A2ui::PromptGenerator do
       expect(generator.generate(role: "x")).not_to include("### Examples:")
     end
   end
+
+  it "shows every catalog when given several" do
+    prompt = described_class.new([ catalog, charts_catalog ]).generate(role: "x")
+
+    expect(prompt).to include(catalog.catalog_id, charts_catalog.catalog_id, '"Gauge"')
+  end
 end

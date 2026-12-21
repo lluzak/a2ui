@@ -56,10 +56,10 @@ RSpec.describe A2ui::IntegrityChecker do
 
     it "is accepted, with the children defined by a later message" do
       payload = [
-        { "version" => "v1.0", "createSurface" => {
+        { "version" => "1.0", "createSurface" => {
           "surfaceId" => "s", "catalogId" => v1_catalog.catalog_id,
           "components" => [ { "id" => "root", "component" => "Column", "children" => [ "line" ] } ] } },
-        { "version" => "v1.0", "updateComponents" => { "surfaceId" => "s",
+        { "version" => "1.0", "updateComponents" => { "surfaceId" => "s",
           "components" => [ { "id" => "line", "component" => "Text", "text" => "hi" } ] } }
       ]
 

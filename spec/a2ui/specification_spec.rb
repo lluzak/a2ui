@@ -23,7 +23,7 @@ RSpec.describe A2ui::Specification do
   describe "#protocol_version" do
     it "returns the string that messages carry in their version field" do
       expect(described_class.for("0.9.1").protocol_version).to eq("v0.9.1")
-      expect(described_class.for("1.0").protocol_version).to eq("v1.0")
+      expect(described_class.for("1.0").protocol_version).to eq("1.0")
     end
   end
 

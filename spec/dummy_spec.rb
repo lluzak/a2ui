@@ -17,7 +17,7 @@ RSpec.describe "the dummy app" do
   end
 
   it "renders a bundled example as a surface" do
-    get "/gallery?example=00_simple-login-form"
+    get "/gallery?example=scaffold-simple-login-form"
 
     expect(last_response.status).to eq(200)
     expect(last_response.body).to include(
@@ -26,10 +26,12 @@ RSpec.describe "the dummy app" do
     )
   end
 
-  it "draws with the daisyUI components the app installed" do
-    get "/gallery?example=00_simple-login-form"
+  it "draws its own component set, written in Express" do
+    get "/gallery"
 
-    expect(last_response.body).to include('class="input w-full"', "btn btn-")
+    expect(last_response.status).to eq(200)
+    expect(last_response.body).to include('data-a2ui-surface="component-set"', 'name="fields[/booking/name]"',
+      "a2ui-button-primary")
   end
 
   it "renders every bundled example" do

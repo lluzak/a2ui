@@ -21,8 +21,12 @@ module A2ui
   class StreamParser
     attr_reader :catalog
 
-    def initialize(catalog, validate: true)
-      @catalog = catalog
+    # @param catalogs [Catalog, Array<Catalog>] several when a reply may draw
+    #   on more than one
+    def initialize(catalogs, validate: true)
+      catalogs = [ catalogs ] unless catalogs.is_a?(Array)
+      @catalog = catalogs.first
+      @validator = catalogs.one? ? @catalog.validator : MultiCatalogValidator.new(catalogs)
       @validate = validate
       @protocol_version = Specification.for(catalog.version).protocol_version
       reset
@@ -382,7 +386,7 @@ module A2ui
     def emit(message)
       if @validate
         begin
-          catalog.validator.validate!(message, allow_dangling_references: true, allow_missing_root: true)
+          @validator.validate!(message, allow_dangling_references: true, allow_missing_root: true)
         rescue ValidationError
           return []
         end

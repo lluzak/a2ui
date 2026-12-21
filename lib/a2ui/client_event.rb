@@ -5,7 +5,8 @@ require "json_schemer"
 
 module A2ui
   # Events a renderer sends back to the agent: an action, a client-side error,
-  # or (v1.0) a request to run a function.
+  # or (v1.0) a request to run a function or the answer to one the agent asked
+  # for.
   #
   # Untrusted input. Validated against the protocol schema before it is read,
   # and exposed as data; {Action#to_prompt} belongs in a user turn, never the
@@ -17,7 +18,8 @@ module A2ui
     #   event = A2ui::ClientEvent.validation_failed(error, surface_id: "s1")
     #   A2ui::ClientEvent::Error.new(event).to_prompt
     #
-    # @param error [ValidationError] carrying the details of what failed
+    # @param error [ValidationError, CompilationError] what failed; only a
+    #   ValidationError knows which field
     # @param surface_id [String] the surface the payload was for
     # @param version [String] protocol version
     # @return [Hash] a renderer-to-agent error message
@@ -27,7 +29,7 @@ module A2ui
         Constants::ERROR_KEY => {
           "code" => "VALIDATION_FAILED",
           "surfaceId" => surface_id,
-          "path" => pointer_to(error.details.first),
+          "path" => pointer_to(error.respond_to?(:details) ? error.details.first : nil),
           "message" => error.message
         }
       }
@@ -130,7 +132,7 @@ module A2ui
         @surface_id = body["surfaceId"]
         @function_call_id = body["functionCallId"]
         call = body["callFunction"] || {}
-        @name = call["call"] || call["name"]
+        @name = call["@call"] || call["call"] || call["name"]
         @arguments = call["args"] || {}
       end
 
@@ -148,6 +150,37 @@ module A2ui
       end
     end
 
+    # The renderer's answer to a callRendererFunction (v1.0).
+    class FunctionResponse
+      attr_reader :function_call_id, :value, :error, :payload
+
+      def initialize(payload)
+        @payload = payload
+        body = payload.fetch(Constants::RENDERER_FUNCTION_RESPONSE_KEY)
+        @function_call_id = body["functionCallId"]
+        @value = body["value"]
+        @error = body["error"]
+      end
+
+      def action?
+        false
+      end
+
+      # @return [Boolean] whether the call failed
+      def error?
+        !error.nil?
+      end
+
+      # @return [String]
+      def to_prompt
+        if error?
+          "The renderer refused function call #{function_call_id.inspect} with #{error['code']}: #{error['message']}"
+        else
+          "The renderer answered function call #{function_call_id.inspect} with #{JSON.generate(value)}."
+        end
+      end
+    end
+
     # Validates and wraps renderer-to-agent payloads.
     class Parser
       JSON_SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema"
@@ -155,13 +188,18 @@ module A2ui
       EVENT_TYPES = {
         Constants::ACTION_KEY => Action,
         Constants::ERROR_KEY => Error,
-        Constants::CALL_AGENT_FUNCTION_KEY => FunctionCall
+        Constants::CALL_AGENT_FUNCTION_KEY => FunctionCall,
+        Constants::RENDERER_FUNCTION_RESPONSE_KEY => FunctionResponse
       }.freeze
 
       # Stands in for a catalog when one is not supplied. The shared types
       # reference the catalog's function definitions, which only matter when
-      # validating a function call against a specific catalog.
-      PERMISSIVE_CATALOG = { "$defs" => { "anyFunction" => true } }.freeze
+      # validating a function call against a specific catalog. It declares
+      # `args` because v1.0's FunctionCall leaves that to the catalog and
+      # refuses any property nothing evaluated.
+      PERMISSIVE_CATALOG = {
+        "$defs" => { "anyFunction" => { "properties" => { "args" => { "type" => "object" } } } }
+      }.freeze
 
       attr_reader :version, :catalog
 
@@ -176,7 +214,7 @@ module A2ui
 
       # @param payload [Hash, String] one renderer-to-agent event
       # @param validate [Boolean]
-      # @return [Action, Error, FunctionCall]
+      # @return [Action, Error, FunctionCall, FunctionResponse]
       # @raise [ParseError] when the payload is not JSON or names no known event
       # @raise [ValidationError] when it does not match the protocol schema
       def parse(payload, validate: true)
@@ -190,7 +228,7 @@ module A2ui
       end
 
       # @param payloads [Array<Hash>, Hash, String]
-      # @return [Array<Action, Error, FunctionCall>]
+      # @return [Array<Action, Error, FunctionCall, FunctionResponse>]
       def parse_all(payloads, validate: true)
         list = payloads.is_a?(Array) ? payloads : [ payloads ]
 

@@ -122,6 +122,17 @@ RSpec.describe A2ui::Renderer::Html do
       ]
     end
 
+    it "draws an openUrl action as a link the user opens themselves" do
+      build([
+        { "id" => "root", "component" => "Button", "child" => "label",
+          "action" => { "functionCall" => { "call" => "openUrl", "args" => { "url" => "https://a2ui.org" } } } },
+        { "id" => "label", "component" => "Text", "text" => "Docs" }
+      ])
+
+      expect(html).to include('href="https://a2ui.org"', 'rel="noopener noreferrer"')
+      expect(html).not_to include("<button")
+    end
+
     it "carries the action and its resolved context in the markup" do
       build(components, data: { "guests" => 2 })
 
@@ -247,11 +258,37 @@ RSpec.describe A2ui::Renderer::Html do
       expect(html).to include('value="2" checked')
     end
 
+    it "moves the selection when the agent updates the bound data" do
+      options = [ { "label" => "One", "value" => "1" }, { "label" => "Two", "value" => "2" } ]
+      build([ { "id" => "root", "component" => "ChoicePicker", "options" => options,
+                "value" => { "path" => "/picked" } } ], data: { "picked" => [ "1" ] })
+
+      processor.process([ { "version" => "v0.9.1",
+                            "updateDataModel" => { "surfaceId" => "s1", "path" => "/picked", "value" => [ "2" ] } } ])
+
+      expect(html.scan(/checked="checked"/).size).to eq(1)
+      expect(html).to include('value="2" checked')
+    end
+
     it "picks the date input type from what the payload enabled" do
       build([ { "id" => "root", "component" => "DateTimeInput", "value" => { "path" => "/when" },
                 "enableTime" => true } ])
 
       expect(html).to include('type="datetime-local"')
+    end
+
+    it "gives a date input the value its type accepts, not the full timestamp" do
+      build([ { "id" => "root", "component" => "DateTimeInput", "value" => { "path" => "/when" },
+                "enableTime" => true } ], data: { "when" => "2026-12-26T20:00:00Z" })
+
+      expect(html).to include('value="2026-12-26T20:00"')
+    end
+
+    it "reads the time out of a timestamp for a time-only input" do
+      build([ { "id" => "root", "component" => "DateTimeInput", "value" => { "path" => "/when" },
+                "enableDate" => false, "enableTime" => true } ], data: { "when" => "2026-12-26T20:00:00Z" })
+
+      expect(html).to include('type="time"', 'value="20:00"')
     end
   end
 
@@ -266,7 +303,7 @@ RSpec.describe A2ui::Renderer::Html do
       it "renders every v#{version} example the specification ships" do
         example_catalog = A2ui::CatalogConfig.bundled(version: version).build(version: version)
 
-        rendered = Dir.glob(example_catalog.examples_glob).sort.flat_map do |path|
+        rendered = example_catalog.example_paths.flat_map do |path|
           document = JSON.parse(File.read(path))
           example_processor = A2ui::Renderer::MessageProcessor.new(catalogs: [ example_catalog ])
           example_processor.process(document["messages"])
@@ -280,6 +317,39 @@ RSpec.describe A2ui::Renderer::Html do
         expect(rendered).to all(include("a2ui-surface"))
         expect(rendered.join).not_to include("Unknown component")
       end
+    end
+  end
+
+  describe "components from several catalogs" do
+    let(:catalog) { A2ui::CatalogConfig.bundled(version: "1.0").build(version: "1.0") }
+    let(:processor) { A2ui::Renderer::MessageProcessor.new(catalogs: [ catalog, charts_catalog ], validate: false) }
+    let(:chart) do
+      Class.new(A2ui::Renderer::Html::Component) do
+        def render = tag.figure(text_property("caption"), **base_attributes)
+      end
+    end
+    let(:renderer) do
+      described_class.new(surface: surface, components: described_class.default_components.merge("Chart" => chart))
+    end
+
+    def draw(catalog_id)
+      components = [ { "id" => "root", "component" => "Chart", "@catalogId" => catalog_id, "values" => [ 1 ],
+                       "caption" => { "@path" => "/title" } } ]
+      processor.process({ "version" => "1.0", "createSurface" => {
+        "surfaceId" => "s1", "catalogId" => catalog.catalog_id, "dataModel" => { "title" => "Sales" }, "components" => components
+      } })
+    end
+
+    it "binds a component by the catalog it names" do
+      draw(charts_catalog.catalog_id)
+
+      expect(html).to include("Sales")
+    end
+
+    it "says so in place when a component names a catalog the surface does not hold" do
+      draw("elsewhere")
+
+      expect(html).to include("Unknown component: Chart")
     end
   end
 
@@ -312,6 +382,25 @@ RSpec.describe A2ui::Renderer::Html do
 
     it "falls back to the Basic Catalog" do
       expect(described_class.default_components).to be(A2ui::Renderer::Html::Components::Default::COMPONENTS)
+    end
+  end
+
+  describe "the bundled examples" do
+    %w[0.9.1 1.0].each do |version|
+      it "draws every v#{version} example with its bindings and calls resolved" do
+        bundled = A2ui::CatalogConfig.bundled(version: version).build(version: version)
+
+        leaks = bundled.example_paths.filter_map do |path|
+          fresh = A2ui::Renderer::MessageProcessor.new(catalogs: [ bundled ])
+          fresh.process(JSON.parse(File.read(path))["messages"])
+          drawn = fresh.surface_list.select(&:renderable?).map { |s| described_class.new(surface: s).render.to_s }.join
+          found = drawn.scan(/@path|@call|&quot;path&quot;|&quot;call&quot;|\$\{/).uniq
+
+          "#{File.basename(path)}: #{found.join(', ')}" if found.any?
+        end
+
+        expect(leaks).to be_empty
+      end
     end
   end
 end

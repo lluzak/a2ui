@@ -6,7 +6,8 @@
   "$defs": {
     "ComponentId": {
       "type": "string",
-      "description": "The unique identifier for a component, used for both definitions and references within the same surface."
+      "description": "The unique identifier for a component, used for both definitions and references within the same surface.",
+      "pattern": "^[\\p{XID_Start}_][\\p{XID_Continue}]*$"
     },
     "CallId": {
       "type": "string",
@@ -26,9 +27,9 @@
         },
         "live": {
           "type": "string",
+          "description": "Controls screen reader announcements for dynamic updates (WAI-ARIA aria-live). 'polite' waits for user pause; 'assertive' interrupts immediately for alerts.",
           "enum": ["off", "polite", "assertive"],
-          "default": "off",
-          "description": "Controls screen reader announcements for dynamic updates (WAI-ARIA aria-live). 'polite' waits for user pause; 'assertive' interrupts immediately for alerts."
+          "default": "off"
         },
         "hidden": {
           "$ref": "#/$defs/DynamicBoolean",
@@ -51,14 +52,14 @@
         "id": {
           "$ref": "#/$defs/ComponentId"
         },
-        "catalogId": {
+        "@catalogId": {
           "type": "string",
           "description": "The catalog ID for this component, overriding any surface-level default catalogId."
         },
-        "accessibility": {
+        "@accessibility": {
           "$ref": "#/$defs/AccessibilityAttributes"
         },
-        "metadata": {
+        "@metadata": {
           "type": "object",
           "description": "Optional component-level metadata for vendor extensions.",
           "properties": {
@@ -79,10 +80,10 @@
       "oneOf": [
         {
           "type": "array",
+          "description": "A static list of child component IDs.",
           "items": {
             "$ref": "#/$defs/ComponentId"
-          },
-          "description": "A static list of child component IDs."
+          }
         },
         {
           "type": "object",
@@ -104,12 +105,12 @@
     "DataBinding": {
       "type": "object",
       "properties": {
-        "path": {
+        "@path": {
           "type": "string",
           "description": "A JSON Pointer path to a value in the data model."
         }
       },
-      "required": ["path"],
+      "required": ["@path"],
       "additionalProperties": false
     },
     "DynamicValue": {
@@ -129,13 +130,18 @@
         },
         {
           "type": "object",
+          "propertyNames": {
+            "not": {
+              "pattern": "^@([^@]|$)"
+            }
+          },
           "not": {
             "anyOf": [
               {
-                "required": ["path"]
+                "required": ["@path"]
               },
               {
-                "required": ["call"]
+                "required": ["@call"]
               }
             ]
           }
@@ -177,7 +183,7 @@
       ]
     },
     "DynamicBoolean": {
-      "description": "A boolean value that can be a literal, a path, or a function call returning a boolean.",
+      "description": "A boolean value that can be a literal, a path, or a function call returning a boolean or a validation result object (coerced to its 'valid' boolean).",
       "oneOf": [
         {
           "type": "boolean"
@@ -209,19 +215,24 @@
     },
     "FunctionCommon": {
       "type": "object",
+      "description": "Baseline envelope properties common to all function calls. Function-specific argument schemas ('args') are defined individually by each function in the active catalog.",
       "properties": {
+        "@call": {
+          "type": "string",
+          "description": "The name of the function to call."
+        },
         "catalogId": {
           "type": "string",
           "description": "The catalog ID for this function, overriding any surface-level default catalogId."
         }
-      }
+      },
+      "required": ["@call"]
     },
     "IndexSystemFunction": {
       "type": "object",
       "description": "Returns the 0-based index of the current item when rendering a dynamic list from a template. This function MUST ONLY be available when evaluating template items within a list context.",
-      "returnType": "number",
       "properties": {
-        "call": {
+        "@call": {
           "const": "@index"
         },
         "args": {
@@ -236,67 +247,68 @@
           "unevaluatedProperties": false
         }
       },
-      "required": ["call"],
-      "unevaluatedProperties": false
+      "required": ["@call"],
+      "unevaluatedProperties": false,
+      "returnType": "number"
     },
     "FunctionCall": {
       "type": "object",
-      "description": "Invokes a named function.",
-      "properties": {
-        "call": {
-          "type": "string",
-          "description": "The name of the function to call."
+      "description": "Invokes a named function, either a reserved system function (such as @index) or a catalog/agent function validated against its resolved catalog.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/FunctionCommon"
         },
-        "catalogId": {
-          "type": "string",
-          "description": "The catalog ID for this function, overriding any surface-level default catalogId."
-        },
-        "args": {
-          "type": "object",
-          "description": "Arguments passed to the function.",
-          "additionalProperties": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/DynamicValue"
+        {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/IndexSystemFunction"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "@call": {
+                  "type": "string",
+                  "pattern": "^[^@]"
+                },
+                "catalogId": {
+                  "type": "string"
+                },
+                "args": {
+                  "type": "object",
+                  "description": "Arguments passed to the function, validated against the resolved catalog's function schema when declared.",
+                  "additionalProperties": true
+                }
               },
-              {
-                "type": "object",
-                "description": "A literal object argument (e.g. configuration)."
-              }
-            ]
-          }
+              "required": ["@call"],
+              "additionalProperties": false
+            }
+          ]
         }
-      },
-      "required": ["call"],
-      "oneOf": [
-        {"$ref": "catalog.json#/$defs/anyFunction"},
-        {"$ref": "#/$defs/IndexSystemFunction"}
-      ],
-      "unevaluatedProperties": false
+      ]
     },
     "CheckRule": {
       "type": "object",
-      "description": "A single validation check rule applied to an input component. The condition function or path evaluates to a ValidationResult object.",
+      "description": "A single validation check rule applied to an input component. The condition function or path evaluates to a structured validation result object or a boolean (which is coerced to a validation result object).",
       "properties": {
         "condition": {
-          "oneOf": [{"$ref": "#/$defs/DataBinding"}, {"$ref": "#/$defs/FunctionCall"}],
-          "description": "Path or function call evaluating to a ValidationResult object."
+          "description": "Path or function call evaluating to a structured validation result object or a boolean.",
+          "oneOf": [{"$ref": "#/$defs/DataBinding"}, {"$ref": "#/$defs/FunctionCall"}]
         },
         "message": {
           "type": "string",
-          "description": "Optional fallback error message."
+          "description": "Optional error message. Overrides the default message returned by a condition function call; used as a fallback when a @path-bound ValidationResult omits message."
         }
       },
       "required": ["condition"],
       "additionalProperties": false
     },
     "Checkable": {
-      "description": "Properties for components that support renderer-side checks.",
       "type": "object",
+      "description": "Properties for components that support renderer-side checks.",
       "properties": {
-        "checks": {
+        "@checks": {
           "type": "array",
-          "description": "A list of checks to perform. These are function calls that must return a boolean indicating validity.",
+          "description": "A list of validation check rules to perform on the component.",
           "items": {
             "$ref": "#/$defs/CheckRule"
           }
@@ -320,7 +332,7 @@
                 },
                 "userMessage": {
                   "$ref": "#/$defs/DynamicString",
-                  "description": "An optional human-readable message describing the action performed by the user, to present in conversation history or user feedback."
+                  "description": "An optional human-readable message describing the action performed by the user, resolved by the renderer and included in the outbound action message."
                 },
                 "context": {
                   "type": "object",
@@ -374,7 +386,7 @@
           "description": "The unique ID matching the initiating function call."
         },
         "value": {
-          "description": "The return value of the function."
+          "description": "The return value of the function. For functions with returnType 'void', set value to null."
         },
         "error": {
           "type": "object",

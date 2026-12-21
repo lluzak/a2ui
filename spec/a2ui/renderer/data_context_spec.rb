@@ -28,23 +28,23 @@ RSpec.describe A2ui::Renderer::DataContext do
     end
 
     it "reads a path binding" do
-      expect(context.resolve({ "path" => "/booking/guests" })).to eq(2)
+      expect(context.resolve({ "@path" => "/booking/guests" })).to eq(2)
     end
 
     it "returns nil for a binding that points nowhere" do
-      expect(context.resolve({ "path" => "/booking/table" })).to be_nil
+      expect(context.resolve({ "@path" => "/booking/table" })).to be_nil
     end
 
     it "invokes a function call with resolved arguments" do
-      value = { "call" => "upcase", "args" => { "value" => { "path" => "/restaurants/0/title" } } }
+      value = { "@call" => "upcase", "args" => { "value" => { "@path" => "/restaurants/0/title" } } }
 
       expect(context.resolve(value)).to eq("THE GOLDEN FORK")
     end
 
     it "resolves nested calls from the inside out" do
       value = {
-        "call" => "upcase",
-        "args" => { "value" => { "call" => "upcase", "args" => { "value" => "hi" } } }
+        "@call" => "upcase",
+        "args" => { "value" => { "@call" => "upcase", "args" => { "value" => "hi" } } }
       }
 
       expect(context.resolve(value)).to eq("HI")
@@ -57,16 +57,16 @@ RSpec.describe A2ui::Renderer::DataContext do
     it "raises when no function library is configured" do
       bare = described_class.new(data_model: model)
 
-      expect { bare.resolve({ "call" => "upcase", "args" => {} }) }
+      expect { bare.resolve({ "@call" => "upcase", "args" => {} }) }
         .to raise_error(A2ui::ExpressionError, /No function library is configured/)
     end
   end
 
   describe "#resolve_text" do
     it "applies the protocol's conversion rules" do
-      expect(context.resolve_text({ "path" => "/booking/guests" })).to eq("2")
-      expect(context.resolve_text({ "path" => "/missing" })).to eq("")
-      expect(context.resolve_text({ "path" => "/booking" })).to eq('{"guests":2}')
+      expect(context.resolve_text({ "@path" => "/booking/guests" })).to eq("2")
+      expect(context.resolve_text({ "@path" => "/missing" })).to eq("")
+      expect(context.resolve_text({ "@path" => "/booking" })).to eq('{"guests":2}')
     end
   end
 
@@ -98,14 +98,14 @@ RSpec.describe A2ui::Renderer::DataContext do
       first = context.nested("/restaurants/0")
       second = context.nested("/restaurants/1")
 
-      expect(first.resolve({ "path" => "title" })).to eq("The Golden Fork")
-      expect(second.resolve({ "path" => "title" })).to eq("Pizzeria Roma")
+      expect(first.resolve({ "@path" => "title" })).to eq("The Golden Fork")
+      expect(second.resolve({ "@path" => "title" })).to eq("Pizzeria Roma")
     end
 
     it "carries the function library into the nested scope" do
       nested = context.nested("/restaurants/0")
 
-      expect(nested.resolve({ "call" => "upcase", "args" => { "value" => "x" } })).to eq("X")
+      expect(nested.resolve({ "@call" => "upcase", "args" => { "value" => "x" } })).to eq("X")
     end
   end
 
@@ -122,7 +122,7 @@ RSpec.describe A2ui::Renderer::DataContext do
       action = {
         "event" => {
           "name" => "confirm",
-          "context" => { "guests" => { "path" => "/booking/guests" }, "note" => "asap" }
+          "context" => { "guests" => { "@path" => "/booking/guests" }, "note" => "asap" }
         }
       }
 
@@ -136,7 +136,7 @@ RSpec.describe A2ui::Renderer::DataContext do
     end
 
     it "resolves a client-side function call action" do
-      action = { "functionCall" => { "call" => "upcase", "args" => { "value" => "go" } } }
+      action = { "functionCall" => { "@call" => "upcase", "args" => { "value" => "go" } } }
 
       expect(context.resolve_action(action)).to eq("GO")
     end

@@ -51,6 +51,25 @@ RSpec.describe A2ui::SchemaPruner do
     end
   end
 
+  describe ".prune_functions" do
+    let(:with_functions) do
+      catalog_schema.merge("functions" => { "required" => {}, "openUrl" => {} },
+        "$defs" => { "anyFunction" => { "oneOf" => [ { "$ref" => "#/functions/required" }, { "$ref" => "#/functions/openUrl" } ] } })
+    end
+
+    it "keeps only the allowed functions, in the map and the union" do
+      pruned = described_class.prune_functions(with_functions, %w[required])
+
+      expect(pruned["functions"].keys).to eq(%w[required])
+      expect(pruned.dig("$defs", "anyFunction", "oneOf")).to eq([ { "$ref" => "#/functions/required" } ])
+    end
+
+    it "raises when asked for a function the catalog does not define" do
+      expect { described_class.prune_functions(with_functions, %w[confetti]) }
+        .to raise_error(A2ui::CatalogError, /Unknown function\(s\) confetti/)
+    end
+  end
+
   describe ".prune_messages" do
     let(:message_schema) { A2ui::Specification.for("0.9.1").agent_to_renderer_schema }
 
