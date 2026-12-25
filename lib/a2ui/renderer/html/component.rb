@@ -10,7 +10,7 @@ module A2ui
       #
       #   class BrandedButton < A2ui::Renderer::Html::Component
       #     def render
-      #       tag.button(children_html, class: "btn btn-primary", **action_attributes)
+      #       tag.button(child_html, class: "btn btn-primary", **action_attributes)
       #     end
       #   end
       #
